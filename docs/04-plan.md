@@ -1571,3 +1571,28 @@ Web: MapLibre globe projection (no new library), `Flag`, `CountryList`, `PathFlo
 map controls (play/pause, full screen), clusters and attribution stay, place and IP labels of the map appear only zoomed in past the presets, and the map
 numbers moved from the module bar to the foot of the map card. Tests: `tests/test_path.py`, `tests/test_path_flow.mjs`, and the browser smoke test.
 
+## Stage 65 — Calendar for the log date in the header (done, 2026-12-31)
+
+Approved mockup "Log date picker". `lib/Calendar.svelte` (days, months, summary and footer of the caller) is used by `FolderPicker.svelte` (header) and
+`DatePicker.svelte` (upload card); pure logic in `calendar.js`, placement inside the window in `lib/popover.js`. Web only: the days come from the folder list
+of `GET /api/v1/meta`. A day is marked incomplete when its folder has corrupt files, empty when it has no lines and none are corrupt. Tests:
+`tests/test_calendar.mjs` and the browser smoke test.
+
+## Stage 66 — Smooth UI: the Command Center and page changes (done, 2026-12-31)
+
+The design is unchanged; performance work only. Cause: the map flow replaced three GeoJSON sources 30 times a second, so MapLibre redrew the whole
+map each time. Now: particles on their own canvas, rotation and animations guarded by frame time (`lib/frames.js`), flag label sizes cached,
+filter clicks answered before the map follows, the still lines of the path buffered, pages loaded when first needed, smaller `countries.geojson`
+asked for when the map is shown, cache headers, a left map page no longer accumulating in memory. Tests: `tests/test_frames.mjs`,
+`tests/test_lazy.mjs`, pytest (headers, shapes) and the browser smoke test (no map render with a still camera).
+
+Measured in headless Chromium with software WebGL, 757 source IPs, 1440x900 (pessimistic for a real GPU):
+
+| Command Center | before | after |
+|---|---|---|
+| 3D as loaded, frames/s and main thread | 4.7, 100 % | 60, 24 % |
+| camera still, map flow and path running | 4.7 (3D), 14.8 (2D), 100 % | 60, 19 % (3D), 27 % (2D) |
+| rotation asked for on this slow setup | 4.7 | 8.2 |
+| layer click / Clear Filter / calendar, camera still | 286 / 286 / 251 ms | 18 / 21 / 22 ms |
+| first script, gzip (map library excluded) | 353 KB | 135 KB |
+

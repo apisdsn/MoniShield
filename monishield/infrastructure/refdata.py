@@ -12,7 +12,7 @@ sent to anyone** (PRD §5.4). The only outbound traffic is download requests to 
 Without a key or without internet: everything is skipped with a note; the ingest still finishes and it is retried
 on the next ingest. Never silently falls back to another source.
 """
-import base64, csv, datetime, gzip, io, ipaddress, json, os, sys, time, urllib.error, urllib.request, zipfile
+import base64, csv, datetime, gzip, io, ipaddress, json, math, os, sys, time, urllib.error, urllib.request, zipfile
 
 from monishield.domain import rules
 from monishield.domain.errors import Fail
@@ -294,8 +294,36 @@ def country_shapes(g):
     out = []
     for f in g['features']:
         cc = next((c for k in ('ISO_A2_EH', 'ISO_A2') if isinstance(c := f['properties'].get(k), str) and len(c) == 2 and c.isalpha()), None)
-        if cc: out.append(dict(type='Feature', properties={'cc': cc.upper()}, geometry=_round_geom_feature(f['geometry'])))
+        if cc: out.append(dict(type='Feature', properties={'cc': cc.upper()}, geometry=_simple_geom(_round_geom_feature(f['geometry']))))
     return out
+
+
+def _simple_line(points, tolerance):
+    """Douglas-Peucker: drops points closer than `tolerance` degrees to the line that replaces them. A ring that would
+    stop being one (fewer than 4 points) stays as it was."""
+    if len(points) < 5: return points
+    keep, todo = {0, len(points) - 1}, [(0, len(points) - 1)]
+    while todo:
+        a, b = todo.pop()
+        (x0, y0), (x1, y1) = points[a], points[b]
+        dx, dy = x1 - x0, y1 - y0
+        length, best, at = math.hypot(dx, dy), 0, None
+        for i in range(a + 1, b):
+            x, y = points[i]
+            d = abs(dy * (x - x0) - dx * (y - y0)) / length if length else math.hypot(x - x0, y - y0)
+            if d > best: best, at = d, i
+        if best > tolerance:
+            keep.add(at)
+            todo += [(a, at), (at, b)]
+    return [points[i] for i in sorted(keep)] if len(keep) >= 4 else points
+
+
+def _simple_geom(geom, tolerance=0.01):
+    """The country tint is translucent over the land, so 0.01 degrees (about 1 km) do not show and save a quarter of the file."""
+    rings = lambda polygon: [_simple_line(r, tolerance) for r in polygon]
+    if geom['type'] == 'Polygon': return dict(geom, coordinates=rings(geom['coordinates']))
+    if geom['type'] == 'MultiPolygon': return dict(geom, coordinates=[rings(p) for p in geom['coordinates']])
+    return geom
 
 
 def _round_geom_feature(geom): return dict(type=geom['type'], coordinates=_round_geom(geom['coordinates']))

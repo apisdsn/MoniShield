@@ -172,8 +172,11 @@ const RUNS = [{ lang: 'id', source: '' }, { lang: 'id', source: 'kafka' }, { lan
   if (new URL(page.url()).pathname !== '/security') throw new Error(`after sign-in the address is ${page.url()}`);
   console.log('ok   sign-in at /login?next=… returns to the page asked for');
 
-  // the open list of a select (folder picker): a solid background and readable text in both themes (Chrome/Edge on
+  // the open list of a select (Raw Logs filters): a solid background and readable text in both themes (Chrome/Edge on
   // Windows draw it with the option colours; a transparent background fell back to white under light text)
+  await page.goto(BASE + '/raw-logs');
+  await page.waitForSelector('main#main[aria-busy="false"]');
+  await page.waitForSelector('main select option', { state: 'attached' });
   for (const th of ['dark', 'light']) {
     const bad = await page.evaluate((th) => {
       document.documentElement.dataset.theme = th;
@@ -259,18 +262,101 @@ const RUNS = [{ lang: 'id', source: '' }, { lang: 'id', source: 'kafka' }, { lan
     if (w >= 3000 && (m.w - m.right > 40 || m.zoom !== '1.6')) throw new Error(`Overview main ends ${m.w - m.right}px before the right edge (zoom "${m.zoom}") at ${w}px`);
     console.log(`ok   Overview at ${w}px (right gap ${Math.round(m.w - m.right)}px, zoom ${m.zoom || '1'}, no sideways scroll)`);
   }
-  // narrow phone: the date picker shows the whole date (its text is not cut) and no sideways scroll
+  // narrow phone: the date button shows the whole date (its text is not cut) and no sideways scroll
   for (const w of [320, 360]) {
     await page.setViewportSize({ width: w, height: 800 });
     await page.goto(BASE + '/overview');
     await page.waitForSelector('main#main[aria-busy="false"]');
     const d = await page.evaluate(() => {
-      const s = document.querySelector('#folder-select'), cs = getComputedStyle(s), g = document.createElement('canvas').getContext('2d');
-      g.font = cs.font;
-      return { text: g.measureText(s.options[s.selectedIndex].text).width, room: s.getBoundingClientRect().width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), over: document.documentElement.scrollWidth - innerWidth };
+      const b = document.querySelector('#folder-select'), v = b.querySelector('.val').getBoundingClientRect(), r = b.getBoundingClientRect();
+      return { cut: b.scrollWidth > b.clientWidth + 1 || v.left < r.left || v.right > r.right, over: document.documentElement.scrollWidth - innerWidth };
     });
-    if (d.text > d.room || d.over > 0) throw new Error(`date picker at ${w}px: text ${Math.round(d.text)}px, room ${Math.round(d.room)}px, overflow ${d.over}px`);
+    if (d.cut || d.over > 0) throw new Error(`date picker at ${w}px: date cut ${d.cut}, overflow ${d.over}px`);
     console.log(`ok   date picker shows the whole date at ${w}px`);
+  }
+
+  // the calendar of the header (stage 65): six rows, the days with logs are those of the folders, a day changes address and page,
+  // the month grid, Latest Logs, Esc, the popover inside the window; the upload card opens the same calendar
+  {
+    const pop = page.locator('.cal-pop'), btn = page.locator('#folder-select');
+    const folderInUrl = () => new URL(page.url()).searchParams.get('folder');
+    const open = async () => { await btn.click(); await pop.waitFor(); };
+    const inside = async (what) => {
+      const m = await page.evaluate(() => {
+        const r = document.querySelector('.cal-pop').getBoundingClientRect();
+        return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, w: document.documentElement.clientWidth, h: innerHeight, over: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+      });
+      if (m.left < 0 || m.right > m.w + 0.5 || m.top < 0 || m.bottom > m.h + 0.5 || m.over > 0) throw new Error(`${what}: the calendar leaves the window ${JSON.stringify(m)}`);
+    };
+    const enabled = () => page.locator('.cal-pop [data-day][aria-disabled="false"]');
+    for (const width of [1440, 1280, 390]) {
+      const at = `calendar at ${width}px`;
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(BASE + '/overview');
+      await page.waitForSelector('main#main[aria-busy="false"]');
+      await page.waitForFunction(() => new URL(location.href).searchParams.get('folder'));
+      const latest = folderInUrl();
+      await open();
+      await inside(at);
+      if ((await pop.locator('tbody tr').count()) !== 6) throw new Error(`${at}: not six rows`);
+      if ((await pill()) !== 44) throw new Error(`${at}: the header pill is not 44 px high`);
+      const small = await pop.locator('button').evaluateAll((bs) => bs.map((b) => b.getBoundingClientRect()).filter((r) => r.height < 43.5).length);
+      if (small) throw new Error(`${at}: ${small} buttons under 44 px`);
+      await page.keyboard.press('[');
+      if (folderInUrl() !== latest) throw new Error(`${at}: the [ shortcut works while the calendar is open`);
+      // the month grids of all years: their day counts add up to the footer's total
+      const shown = await enabled().count();
+      await pop.locator('button.title').click();
+      const back = pop.locator('button.nav').first(), fwd = pop.locator('button.nav').last();
+      while ((await back.getAttribute('aria-disabled')) === 'false') await back.click();
+      const months = [];
+      for (;;) {
+        if ((await pop.locator('[data-month]').count()) !== 12) throw new Error(`${at}: not twelve months`);
+        months.push(...await pop.locator('[data-month]:not(:disabled)').evaluateAll((bs) => bs.map((b) => ({ m: b.dataset.month, n: parseInt(b.querySelector('.mi').textContent, 10), on: b.classList.contains('on') }))));
+        if ((await fwd.getAttribute('aria-disabled')) === 'true') break;
+        await fwd.click();
+      }
+      const total = parseInt(await pop.locator('.total').innerText(), 10);
+      const current = months.find((m) => m.on);
+      if (months.reduce((a, m) => a + m.n, 0) !== total || !current || current.n !== shown || months.length < 2) throw new Error(`${at}: months ${JSON.stringify(months)}, total ${total}, days shown ${shown}`);
+      // another month, a day in it: the address and the page follow, the calendar closes, the focus returns to the button
+      const other = months.find((m) => !m.on);
+      while (!(await pop.locator(`[data-month="${other.m}"]`).count())) await back.click();
+      await pop.locator(`[data-month="${other.m}"]`).click();
+      await page.waitForFunction((m) => document.querySelector('.cal-pop [data-day]')?.dataset.day.startsWith(m), other.m);
+      if ((await enabled().count()) !== other.n) throw new Error(`${at}: ${other.m} has ${await enabled().count()} days with logs, the month grid says ${other.n}`);
+      const day = await enabled().first().getAttribute('data-day');
+      const want = new Date(Date.parse(`${day}T00:00:00Z`) + 864e5).toISOString().slice(0, 10);
+      await enabled().first().click();
+      await page.waitForFunction((f) => new URL(location.href).searchParams.get('folder') === f, want);
+      await page.waitForSelector('main#main[aria-busy="false"]');
+      if (await pop.count()) throw new Error(`${at}: the calendar stayed open after a choice`);
+      if (!(await btn.evaluate((b) => document.activeElement === b))) throw new Error(`${at}: the focus did not return to the date button`);
+      await open();
+      if ((await pop.locator('[data-day][tabindex="0"]').getAttribute('data-day')) !== day) throw new Error(`${at}: the calendar did not open on the chosen day`);
+      await pop.locator('button.latest').click();
+      await page.waitForFunction((f) => new URL(location.href).searchParams.get('folder') === f, latest);
+      if (await pop.count()) throw new Error(`${at}: the calendar stayed open after Latest Logs`);
+      await open();
+      if (!(await pop.locator('button.latest').isDisabled())) throw new Error(`${at}: Latest Logs is not disabled on the latest day`);
+      await page.waitForFunction(() => document.activeElement?.hasAttribute('data-day'));
+      await page.keyboard.press('Escape');
+      await pop.waitFor({ state: 'detached' });
+      await page.waitForFunction(() => document.activeElement?.id === 'folder-select');
+
+      await page.goto(BASE + '/admin/ingest');
+      await page.waitForSelector('#up-date');
+      await page.waitForSelector('main#main[aria-busy="false"]');
+      await page.click('#up-date');
+      await pop.waitFor();
+      await page.waitForFunction(() => document.activeElement?.hasAttribute('data-day'));
+      const up = await page.evaluate(() => { const r = document.querySelector('.cal-pop').getBoundingClientRect(); return { left: r.left, right: r.right, w: document.documentElement.clientWidth, rows: document.querySelectorAll('.cal-pop tbody tr').length }; });
+      if (up.left < 0 || up.right > up.w + 0.5 || up.rows !== 6) throw new Error(`${at}: upload card calendar ${JSON.stringify(up)}`);
+      await page.keyboard.press('Escape');
+      await pop.waitFor({ state: 'detached' });
+      console.log(`ok   ${at}: days of the folders, choose a day, month grid, Latest Logs, Esc; upload card calendar`);
+    }
+    async function pill() { return Math.round((await page.locator('.fp').boundingBox()).height); }
   }
   await page.setViewportSize({ width: 1280, height: 900 });
 
@@ -758,6 +844,35 @@ const RUNS = [{ lang: 'id', source: '' }, { lang: 'id', source: 'kafka' }, { lan
       if (over > 0) throw new Error(`Command Center at ${width}px: ${over}px sideways scroll`);
     }
     await page.setViewportSize({ width: 1280, height: 900 });
+    // stage 66: the particles are on their own canvas, so with a still camera MapLibre draws nothing while the flow runs
+    await page.evaluate(() => scrollTo(0, 0));
+    await page.locator('.fm .map').scrollIntoViewIfNeeded();
+    const rot = page.locator('.mapwrap .rot');
+    if ((await rot.getAttribute('aria-pressed')) === 'true') await rot.click();
+    const flow = page.locator('.mapwrap button[aria-label*="flow animation"]');
+    if ((await flow.getAttribute('aria-pressed')) === 'true') await flow.click();
+    await flow.click();   // asked for by the user: it runs however slow the machine is
+    const still = () => page.evaluate(() => new Promise((done) => {
+      const box = document.querySelector('.fm .map'), map = box.__map, from = box.__flow.frames;
+      let renders = 0;
+      const count = () => renders++;
+      map.on('render', count);
+      setTimeout(() => { map.off('render', count); done({ renders, frames: box.__flow.frames - from }); }, 2000);
+    }));
+    let seen = await still();
+    for (let i = 0; i < 20 && (seen.renders || !seen.frames); i++) seen = await still();   // until the last tiles are in
+    if (seen.renders || !seen.frames) throw new Error(`still camera: ${seen.renders} map renders, ${seen.frames} flow frames in 2 s`);
+    // every page of the sidebar is loaded when opened, and leaving the map takes its canvases with it
+    const sidebar = await page.$$eval('#side a[href^="/"]', (as) => as.map((x) => x.getAttribute('href')));
+    for (const href of [...sidebar, sidebar.find((h) => h.startsWith('/command-center')), sidebar.find((h) => h.startsWith('/security'))]) {
+      await page.locator(`#side a[href="${href}"]`).first().click();
+      await page.waitForSelector('main#main[aria-busy="false"]', { timeout: 30000 });
+      await page.waitForTimeout(300);
+      if (await page.locator('main [role=alert].box').count()) throw new Error(`error card at ${href}`);
+    }
+    const left = await page.locator('canvas.flow, .maplibregl-canvas').count();
+    if (left) throw new Error(`${left} map canvases left after leaving the Command Center`);
+    console.log(`ok   flow on its own canvas (no map render with a still camera), ${sidebar.length} sidebar pages load, no map canvas left behind`);
     // the home page map stays flat, without flags and without the switch
     await page.goto(BASE + '/');
     await page.locator('#home-map').scrollIntoViewIfNeeded();

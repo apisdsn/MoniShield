@@ -23,6 +23,20 @@ The Command Center's layers of a request are one SQL rule (`derive/steps.layer_s
 (requests per source IP, upstream and layer) and `queries/path.py` reads it, or the raw tables of a folder not derived again yet. The browser
 sums and filters the server's cells in `web/src/pathFlow.js` (pure, `tests/test_path_flow.mjs`).
 
+In the browser (stage 66):
+
+- **The map is still, the animation is beside it.** `web/src/lib/mapFlow.js` draws the particles and ripples on its own 2D canvas
+  over MapLibre's, projected with the map's projection. The animation never calls `setData`, so with a still camera MapLibre renders
+  nothing. The Path of a Request (`PathFlow.svelte`) draws its still lines once into a buffer. The PDF summary reads the map with
+  `redraw()` and the capture in one task (no `preserveDrawingBuffer`).
+- **A slow device gets less animation, not a blocked page.** `lib/frames.js` (pure parts in `tests/test_frames.mjs`) measures frame
+  times and lowers an animation's rate (30, 15, static; the rotation stops); pressing play or start wins over it. The rotation also
+  holds while the user scrolls, zooms or types and while something lies over the page.
+- **Pages are loaded when first needed.** `web/src/pages.js` lists them, `lib/Lazy.svelte` shows the skeleton until the file is there
+  and reloads once when it is gone after a release. A new page goes into that list, not into an `import` of `App.svelte`. A library
+  that adds its own stylesheet is imported at module level (`<script module>`), or its listeners keep a component in memory.
+- **Caching** (`interfaces/api/app.py`): `/assets` (hashed names) `immutable`; map files, flags and fonts a day; the page `no-cache`.
+
 ## Composition root and `ctx`
 
 `monishield/interfaces/api/app.py` → `wire(state, cfg, env_path)` builds every adapter and service and stores them on
