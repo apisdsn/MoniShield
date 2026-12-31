@@ -78,7 +78,7 @@ runs the Python tests and the UI build. On `prd` a final **Deploy** job ships th
 
 ```sh
 .venv/bin/pip install -e ".[test,s3,kafka]"
-.venv/bin/python -m pytest -q                 # all tests
+.venv/bin/python -m pytest -q -n 4 --dist loadscope   # all tests, on four cores
 (cd web && npm ci && npm run build) && node tools/check_i18n.mjs   # UI build + complete ID/EN dictionaries
 ```
 

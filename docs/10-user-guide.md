@@ -301,7 +301,8 @@ The Command Center compares the numbers with the **average of the previous 7** c
 * **Path of a Request**: each request is counted once, in the first layer that matches: **Attack Detection** (matched an OWASP CRS rule, or the
   old attack categories with `S4_ATTACK_RULES=legacy`), **Request Limits** (429), **Access Denied** (401, 403), **Not Found** (other 4xx),
   **Server Errors** (5xx), else **Answered**. MoniShield reads logs and does not block requests. One line of the drawing stands for about 1/36 of
-  the requests; every layer with a finding shows at least one.
+  the requests; every layer with a finding shows at least one. The ❚❚/▶ button pauses the animation (remembered per browser); it is paused at first
+  when the system asks for reduced motion.
 * **Filter**: choose a layer or a country (in the path, the list, or a map label). The map, the list, the path, **Source IPs** and **Latest
   Findings** follow; the choice is in the page address (`?layer=&country=`), so it can be shared. **Clear Filter** removes it, and another date
   or source starts without it. With **Other Countries** chosen the two lists cover all countries.

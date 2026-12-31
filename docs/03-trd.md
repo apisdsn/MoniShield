@@ -1117,7 +1117,7 @@ Intentionally not used: pandas/pyarrow (CSV from the standard library is enough)
 scheduler (triggered from outside), HTTP libraries (downloads use `urllib`, as now), geo libraries (labels
 and locations are already handled by the old functions).
 
-**Python (tests)**: `pytest` (runs the tests), `httpx` (needed by the FastAPI test client).
+**Python (tests)**: `pytest` (runs the tests), `pytest-xdist` (on several cores), `httpx` (needed by the FastAPI test client).
 
 **Frontend (runtime)**
 
