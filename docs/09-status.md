@@ -12,7 +12,7 @@ on a local computer). Update this file whenever an item below changes. The stage
 | Version | 2.0.0 + the *Unreleased* changes in `CHANGELOG.md` |
 | Code | Clean architecture (domain / application / infrastructure / interfaces), enforced by `tests/test_architecture.py` |
 | Language | Code, comments, docs, commit messages, server messages, API values, CLI output: English. UI: Indonesian and English. |
-| Tests | pytest: every test passes on the sample lines in `tests/fixtures/` (2 skip without optional services). Web: build, `tools/check_i18n.mjs`, `tests/test_format.mjs`, `tests/test_state.mjs` (page addresses). |
+| Tests | pytest: every test passes on the sample lines in `tests/fixtures/` (2 skip without optional services). Web: build, `tools/check_i18n.mjs`, `tests/test_format.mjs`, `tests/test_state.mjs` (page addresses), `tests/test_calendar.mjs` (calendar logic). |
 | CI | `.github/workflows/ci.yml`: commit messages, pytest, web build, Caddy configuration (`caddy validate` with the official image), browser smoke test (`tools/smoke_browser.cjs`, every page for all three sources and both languages); all must pass before the deploy job on `prd`, except that a merge into `prd` whose file tree already has a green run (the merged `stg` commit) skips them and deploys at once. |
 | Deploy | Automatic deploy of `prd` from this repository, first run 2026-10-28 (`2e564e4`, app healthy). Secrets in the GitHub environment `production`. |
 | Server today | `/srv/MoniShield`, a checkout of this repository (compose project `monishield`, profiles `https,kafka`). The site's own values are in its `.env`; the portfolio site is `deploy/sites/portfolio.caddy` there (not in git). |
@@ -71,6 +71,7 @@ In order of the requests. "Plan" = section of [`04-plan.md`](04-plan.md).
 | 46 | Search texts and IPs visible in request URLs (network panel, server and CDN logs) | Those reads are POSTed with an encrypted body; IP and search text in page addresses after `#` | [`10-user-guide.md`](10-user-guide.md) *Encrypted API traffic* |
 | 47 | Home page and README up to date: four preview tabs including Servers, six feature cards, *Connect a Server in Two Commands*, updated How It Works and Privacy and Security, link preview with servers | `/`; `web/src/pages/Landing.svelte`, `web/src/lib/AppPreview.svelte`, `README.md` | plan stage 60 |
 | 48 | Command Center: 2D/3D map with country flags and the flow of a request, like the approved mockup | 2D | 3D switch, flag labels and country list, Path of a Request, layer / country filter, source IPs and latest findings | [`10-user-guide.md`](10-user-guide.md) *The Command Center map*; plan stage 64 (branch `feat/map-flow`, not yet merged) |
+| 49 | A calendar for the log date in the header (the system list grew down the whole screen on macOS), like the approved mockup | Calendar of the days with logs, month view, Latest Logs; the same calendar in the upload card | [`10-user-guide.md`](10-user-guide.md) *Choosing a date*; plan stage 65 (branch `feat/log-calendar`, not yet merged) |
 
 Questions answered along the way, recorded so they are not asked again:
 
