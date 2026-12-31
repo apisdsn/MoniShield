@@ -11,6 +11,7 @@ Stage 24: previous-folder KPIs (▲/▼ change), hourly charts (requests, 5xx, a
 from monishield.domain import alerts, analysis, services as profile
 from monishield.infrastructure.queries.sql import H, _all, _one, local
 from .map import ipmap
+from .path import breakdown
 from .tables import NG, SEV_SQL, http_service
 
 
@@ -125,9 +126,16 @@ def command(cur, folder, cfg, module=None):
     atk = dict(_all(cur, f"SELECT {H.format('hour_wib')}, n FROM {hr} WHERE folder = ?", folder))
     hours = sorted(set(req) | set(n5) | set(atk))
 
-    return dict(available=True, scheme='crs' if crs else 'legacy', kpi=a['kpi'],
+    # the map's points get their requests per layer; the path's cells hold the exact numbers the browser filters (Stage 64)
+    ip_map = ipmap(cur, folder, module)
+    layers = dict(total=0, cells=[])
+    if ip_map['available']:
+        layers, per_point = breakdown(cur, folder, crs, ip_map['module'])
+        for x in ip_map['points']: x['layers'] = per_point.get((x['lat'], x['lon']), {})
+
+    return dict(available=True, scheme='crs' if crs else 'legacy', kpi=a['kpi'], path=layers,
                 prev=dict(folder=str(prev_f), kpi=p['kpi'],
                           comparable=dict(nginx=bool(a['ng_lines']) and p['ng_lines'] >= 0.5 * a['ng_lines'], all=p['lines'] >= 0.5 * a['lines'])) if p else None,
                 baseline=dict(window=base['window'], n_all=base['n_all'], n_nginx=base['n_nginx'], kpi=base['kpi'], folders=base['folders']),
                 by_hour=dict(hours=hours, requests=[req.get(h, 0) for h in hours], n5xx=[n5.get(h, 0) for h in hours], attacks=[atk.get(h, 0) for h in hours]),
-                http_service=svc, attention=att, map=ipmap(cur, folder, module))
+                http_service=svc, attention=att, map=ip_map)
