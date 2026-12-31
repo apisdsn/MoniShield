@@ -1,7 +1,7 @@
 <!-- Path of a Request (Stage 64): where the requests come from, the layer each one ends in, and the services that answer.
      The boxes are real buttons (a layer or a country filters the whole page); the lines between them are drawn on one canvas
      behind them. The still lines are drawn once per layout, theme and filter into a buffer; a frame draws the buffer and the
-     moving marks, 30 times a second at most and only while on screen (static when paused, with reduced motion or on a device
+     moving marks, 30 times a second at most and only while on screen (static when paused, with reduced motion until the user presses play, or on a device
      that cannot keep up, frames.js). All numbers are sums of the `cells` of the server (pathFlow.js). MoniShield only reads logs: nothing here says a
      request was blocked or stopped. -->
 <script>
@@ -31,7 +31,7 @@
 
   const reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const pref = loadPref('path_anim', null);
-  let playing = $state(!reduced && pref !== '0');
+  let playing = $state(pref === null ? !reduced : pref === '1');   // reduced motion: still until the user presses play, like the map
   let slow = $state(false);   // stands still on a slow device: the button shows "play"
   const moving = $derived(playing && !slow);
   const guard = frameGuard({ windowMs: 4000, warmMs: 3000 });
@@ -84,7 +84,7 @@
         tail = [x, y2, x, y2 + (y3 - y2) * 0.55, sx, y3 - (y3 - y2) * 0.55, sx, y3];
         g.beginPath(); g.moveTo(x, y2 - 4); g.lineTo(x, y2); g.bezierCurveTo(tail[2], tail[3], tail[4], tail[5], sx, y3); g.stroke();
       }
-      if (reduced || !picked || i % 2) return;
+      if (!picked || i % 2) return;
       // a short bright piece that travels down the line
       const l1 = y1 - cy + 20, l2 = end - y1, l3 = tail ? 110 : 0;
       const at = (d) => (d < l1 ? bez(curve, d / l1) : d < l1 + l2 ? [x, y1 + d - l1] : tail ? bez(tail, Math.min(1, (d - l1 - l2) / l3)) : [x, end]);
@@ -103,7 +103,7 @@
         g.beginPath(); g.moveTo(ex, ya); g.bezierCurveTo(ex + reach * 0.5, ya, ex + reach * 0.5, yb, ex + reach, yb); g.stroke();
       }
       g.fillStyle = rgba(err, alpha); g.fillRect(ex + reach, yc - tall / 2, 3, tall);
-      if (on && !reduced) dots.push({ ex, reach, yc, li, alpha });
+      if (on) dots.push({ ex, reach, yc, li, alpha });
     });
     marks = { ratio, accent, err, pieces, dots };
     paint();
@@ -115,7 +115,7 @@
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, canvas.width, canvas.height);
     if (still.width && still.height) g.drawImage(still, 0, 0);
-    if (!marks || reduced) return;
+    if (!marks) return;
     g.setTransform(marks.ratio, 0, 0, marks.ratio, 0, 0);
     g.strokeStyle = marks.accent; g.lineWidth = 2.6;
     for (const p of marks.pieces) {
@@ -168,7 +168,7 @@
 <section class="card path" class:narrow aria-labelledby="path-h">
   <header>
     <span class="ttl"><h2 id="path-h">{$t('path.title')}</h2><span class="muted">{$t('path.hint')}</span></span>
-    <button type="button" class="icon-btn" aria-label={$t(moving ? 'path.pause' : 'path.play')} title={$t(moving ? 'path.pause' : 'path.play')} disabled={reduced} onclick={toggle}>
+    <button type="button" class="icon-btn" aria-label={$t(moving ? 'path.pause' : 'path.play')} title={$t(moving ? 'path.pause' : 'path.play')} onclick={toggle}>
       <Icon name={moving ? 'pause' : 'play'} />
     </button>
   </header>
