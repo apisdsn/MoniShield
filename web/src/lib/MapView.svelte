@@ -225,6 +225,13 @@
 
   // Flag labels: HTML markers of MapLibre on the busiest countries, never over each other or a map button, hidden behind the globe
   const pins = new Map();   // cc -> {marker, el, line, off, lon, lat, n}
+  // the country shapes (the tint) are the largest map file: asked for once the map is usable and on screen
+  let asked = false;
+  function askShapes() {
+    if (asked || !seen || !ready || !rich) return;
+    asked = true;
+    setTimeout(() => loadShapes().then((shapes) => map?.getSource('countries')?.setData(shapes)), 0);
+  }
   let leads = null;
   function pin(c) {
     const el = document.createElement('button');
@@ -366,7 +373,7 @@
             leads = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
             leads.setAttribute('class', 'leads'); leads.setAttribute('aria-hidden', 'true');
             anim.canvas.after(leads);
-            loadShapes().then((shapes) => { map?.getSource('countries')?.setData(shapes); });
+            askShapes();
             map.on('render', () => { place_pins(); outline(); });
             syncPins(); measure(); outline();
             document.fonts?.ready.then(() => map && measure());
@@ -394,7 +401,7 @@
     const down = () => (held = true), up = () => (held = false);
     box.addEventListener('pointerdown', down, true);
     window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
-    const io = new IntersectionObserver(([e]) => (seen = e.isIntersecting));
+    const io = new IntersectionObserver(([e]) => { seen = e.isIntersecting; askShapes(); });
     io.observe(box);
     return () => {
       alive = false; offTheme?.(); offLang?.(); window.removeEventListener('monishield:map-pulse', onPulse);
