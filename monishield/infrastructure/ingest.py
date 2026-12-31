@@ -216,6 +216,7 @@ def _run(cfg, con, only_folder, force, workers, progress):
             con.execute('BEGIN')
             try:
                 derive.steps.crs(con, fd)
+                derive.steps.layers(con, fd)   # the attack layer of the path follows the CRS matches
                 con.execute('UPDATE folder_state SET crs_version = ? WHERE folder = ?', [detect.version_key(), fd]); con.execute('COMMIT')
             except BaseException: con.execute('ROLLBACK'); raise
             res['folders_redetected'].append(fd)

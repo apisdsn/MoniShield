@@ -28,7 +28,12 @@ POSTGRES = '\n'.join(f'2026-01-02 10:0{i}:00.123 UTC [1] LOG:  checkpoint comple
 # A Collector-like day (stage 62): Caddy's JSON access log and a JSON application log, with or without a request ID in both, so that every
 # analysis page shows its new state (Availability, Root Causes, Request Tracing, Containers, Business).
 ENDPOINTS = [('GET', '/api/v1/servers', 212), ('POST', '/api/v1/collector/logs', 186), ('GET', '/api/v1/overview', 61), ('POST', '/api/v1/auth/login', 23),
-             ('GET', '/login', 23), ('POST', '/api/v1/collectors', 3), ('GET', '/wp-login.php', 3), ('POST', '/api/v1/notify/test', 2)]
+             ('GET', '/login', 23), ('POST', '/api/v1/collectors', 3), ('GET', '/wp-login.php', 3), ('POST', '/api/v1/notify/test', 2),
+             ('GET', "/api/v1/search?q=1%27%20OR%20%271%27=%271", 5), ('GET', '/download?file=../../etc/passwd', 4), ('GET', '/api/v1/busy', 3)]   # attacks and a limit (Path of a Request)
+
+# sample places of the collector source's addresses (offline there is no location database): eight countries for the map filter
+PLACES = [(-6.2, 106.82, 'Jakarta', 'ID'), (1.29, 103.85, 'Singapore', 'SG'), (52.37, 4.89, 'Amsterdam', 'NL'), (40.71, -74.0, 'New York', 'US'),
+          (50.11, 8.68, 'Frankfurt', 'DE'), (31.23, 121.47, 'Shanghai', 'CN'), (19.08, 72.88, 'Mumbai', 'IN'), (55.75, 37.62, 'Moscow', 'RU'), (-7.25, 112.75, 'Surabaya', 'ID')]
 
 
 def day_logs(day, ids):
@@ -44,6 +49,7 @@ def day_logs(day, ids):
             if path == '/api/v1/auth/login' and rnd.random() < 0.3: status = 401
             if path == '/login' and rnd.random() < 0.25: status = 404
             if path == '/wp-login.php': status = 404
+            if path == '/api/v1/busy': status = 429
             if path == '/api/v1/collector/logs' and n % 47 == 0: status, dur = 502, rnd.uniform(1.8, 2.4)
             if path == '/api/v1/overview' and n % 31 == 0: status, dur = 504, rnd.uniform(1.2, 1.6)
             if rnd.random() < 0.02: dur = rnd.uniform(0.3, 0.5)
@@ -88,6 +94,15 @@ def today_logs(cfg, logs, inbox):
     log_formats.use(rules)
 
 
+def sample_places(con):
+    """Every address gets one of PLACES in turn (the private address of the access logs too, as a public one), and an example owner."""
+    ips = [r[0] for r in con.execute('SELECT ip FROM ip_info ORDER BY ip').fetchall()]
+    for n, ip in enumerate(ips):
+        lat, lon, city, cc = PLACES[n % len(PLACES)]
+        con.execute("""UPDATE ip_info SET lat = ?, lon = ?, city = ?, country = ?, cc = ?, asn = ?, org = 'Example Network', is_private = false WHERE ip = ?""",
+                    [lat, lon, city, cc, cc, 64500 + n % 8, ip])
+
+
 def main(work, port=8777):
     os.makedirs(work, exist_ok=True)
     logs = logs_mini.build(os.path.join(work, 'logs'))
@@ -106,6 +121,7 @@ def main(work, port=8777):
         con.execute("""UPDATE ip_info SET lat = [-6.2, -7.25, 1.29, 3.59][k], lon = [106.82, 112.75, 103.85, 98.67][k],
                               city = ['Jakarta', 'Surabaya', 'Singapore', 'Medan'][k], country = ['ID', 'ID', 'SG', 'ID'][k]
                        FROM (SELECT ip AS kip, (hash(ip) % 4 + 1)::INT AS k FROM ip_info) WHERE ip = kip AND NOT coalesce(is_private, false)""")
+        if getattr(c, 'source', '') == 'collector': sample_places(con)
         con.close()
     app = appmod.create_app(cfg)
     start_up = app.router.lifespan_context

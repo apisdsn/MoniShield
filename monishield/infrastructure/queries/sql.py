@@ -1,11 +1,15 @@
 """Read-side query helpers: cell format, local hours, short execution, rejection (domain error -> HTTP in the interface)."""
-from monishield.domain import timezone
+from monishield.domain import services, timezone
 from monishield.domain.errors import Fail
 
 
 def reject(status, code, message):
     """Rejection from a query (invalid parameter, not found): the interface layer translates it to HTTP."""
     return Fail(code, message, status)
+
+
+# The module of a row with an `upstream` column (domain/services.py): the same everywhere a module is shown or filtered
+MOD = f"regexp_replace(upstream, '{services.PORT_SUFFIX}', '')"
 
 
 # Format
