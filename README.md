@@ -67,7 +67,8 @@ happened on a given day:
   page per attacking IP
 * the CPU, memory, disk and network of servers and Docker containers every 30 seconds, with values far above their usual
   level for that hour flagged (**Servers** page)
-* where traffic came from, on a world map that also shows live requests, and how today compares with the last seven days
+* where traffic came from, on a flat or 3D world map with country flags that also shows live requests, what happened to the requests (attacks,
+  limits, denied, not found, errors), and how today compares with the last seven days
 * a daily report and alerts to Telegram, Discord or email, carrying numbers and links only
 
 Logs come from three sources, switched in the page header: an **S3** bucket (or any S3-compatible or Azure Blob storage,
@@ -254,7 +255,8 @@ The full rules are in [`CONTRIBUTING.md`](CONTRIBUTING.md); the code layout is i
 ## License
 
 No license has been chosen yet, so all rights are reserved by the owner. Bundled third-party data keeps its own
-license: OWASP CRS rules in `monishield/domain/CRS-LICENSE.txt` (Apache 2.0).
+license: OWASP CRS rules in `monishield/domain/CRS-LICENSE.txt` (Apache 2.0), and the country flags of
+[flag-icons](https://github.com/lipis/flag-icons) (MIT), copied with their licence to `/flags/LICENSE.txt` at build time.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
