@@ -410,7 +410,7 @@
     return () => {
       alive = false; offTheme?.(); offLang?.(); window.removeEventListener('monishield:map-pulse', onPulse);
       window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); io.disconnect();
-      cancelAnimationFrame(pending); clearTimeout(pending);
+      cancelPending();
       for (const p of pins.values()) p.marker.remove();
       pins.clear(); anim?.destroy(); anim = null; map?.remove(); map = null;
       delete box.__map; delete box.__flow; delete wrap.__snapshot;
@@ -419,18 +419,24 @@
 
   // Data changes (filter, module): the page answers in this frame (pressed state, "Showing …", lists), the map follows right
   // after it was painted; only the sources whose content changed get new data, and the camera is not touched.
-  let shown = {}, pending = 0, painted = null;
+  let shown = {}, frameId = 0, timerId = 0, painted = null;
+  function cancelPending() { cancelAnimationFrame(frameId); clearTimeout(timerId); }
   function afterPaint(fn) {
-    cancelAnimationFrame(pending);
-    pending = requestAnimationFrame(() => (pending = setTimeout(fn, 0)));
+    cancelPending();
+    frameId = requestAnimationFrame(() => (timerId = setTimeout(fn, 0)));
   }
   function applyData() {
     if (!map) return;
     if (painted !== tone) { if (painted !== null) repaint(); painted = tone; }
     const onGlobe = globe, d = features(points, onGlobe);
-    const set = (id, data) => { const key = JSON.stringify(data); if (shown[id] !== key) { shown[id] = key; map.getSource(id)?.setData(data); } };
-    set('loc', d.loc); set('top', d.top); set('arcs', d.arcs); set('srv', srvFC());
-    anim?.setData(points, server, onGlobe);
+    const set = (id, data) => {
+      const key = JSON.stringify(data);
+      if (shown[id] === key) return false;
+      shown[id] = key; map.getSource(id)?.setData(data);
+      return true;
+    };
+    set('loc', d.loc); set('top', d.top); set('srv', srvFC());
+    if (set('arcs', d.arcs)) anim?.setData(points, server, onGlobe);   // the particles follow the arcs
     if (rich) map.setPaintProperty('points', 'circle-radius', pointPaint(colors(), d.max)['circle-radius']);
     map.setPaintProperty('clusters', 'circle-radius', ['interpolate', ['linear'], ['sqrt', ['get', 'requests']], 0, 12, Math.sqrt(Math.max(d.max * 4, 1)), 22]);
     syncPins();
