@@ -902,6 +902,29 @@ const RUNS = [{ lang: 'id', source: '' }, { lang: 'id', source: 'kafka' }, { lan
     console.log('ok   Command Center: 2D and 3D, six layers, layer and country filter add up and clear, equal heights, no sideways scroll at 1440, 1280 and 390 px; home map unchanged');
   }
 
+  // Security tables (stage 68): one row height, a "+N" button opens the details dialog with entries, Esc closes it and the
+  // focus returns to the button; on a phone no sideways scroll
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(BASE + '/security?source=collector');   // its sample attack has two statuses, so there is a "+N"
+    await page.waitForSelector('main#main[aria-busy="false"] .card.dense tbody tr');
+    if (width > 560) {
+      const uneven = await page.evaluate(() => [...document.querySelectorAll('.card.dense tbody')].map((t) => [...new Set([...t.rows].filter((r) => !r.querySelector('td.none')).map((r) => Math.round(r.getBoundingClientRect().height)))])
+        .filter((hs) => hs.length > 1 || (hs.length && hs[0] !== 64)));
+      if (uneven.length) throw new Error(`Security tables at ${width}px: row heights ${JSON.stringify(uneven)} (want 64)`);
+    }
+    const more = page.locator('.card.dense button.more').first();
+    await more.click();
+    await page.locator('dialog[open] .list li').first().waitFor();
+    await page.keyboard.press('Escape');
+    await page.locator('dialog[open]').waitFor({ state: 'hidden' });
+    if (!(await more.evaluate((b) => document.activeElement === b))) throw new Error(`Security details at ${width}px: the focus did not return to the "+N" button`);
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    if (over > 0) throw new Error(`Security at ${width}px: sideways scroll by ${over}px`);
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+  console.log('ok   Security tables: rows of one height, "+N" opens the details, Esc closes and returns the focus, no sideways scroll at 1280 and 390 px');
+
   let failed = 0, checked = 0;
   for (const run of RUNS) {
     await page.evaluate((l) => localStorage.setItem('lang', l), run.lang);

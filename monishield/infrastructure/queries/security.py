@@ -12,6 +12,7 @@ CLOUD = re.compile(r'CLOUD|OCEAN|AMAZON|AWS|AZURE|MICROSOFT|HETZNER|OVH|LINODE|V
 # CRS rules for Log4Shell (JNDI lookup, file 944): a dedicated finding like the old rules' "Log4Shell / RCE" finding
 LOG4J = {r['id'] for r in detect.DATA['rules'] if 'log4' in r['msg'].lower()}
 LEGACY_CRITICAL = ('SQL Injection', 'XSS', 'Path Traversal / LFI')
+ROWS = 50   # rows of each table in the page answer: the page shows that many first, the rest comes from the table endpoint
 
 
 def security(cur, folder, cfg):
@@ -69,4 +70,4 @@ def security(cur, folder, cfg):
             own_network_login_ips=[r[0] for r in login if own and r[4] and own.search(r[4])],
             multi_account_ips=[r[0] for r in login if len({u.split('@')[0] for u in r[3]}) >= 3],
             accounts_other_ip=[a for a, f in acct if 'Sukses Dari IP Berbeda' in f]),
-        tables={t: first(cur, t, folder, scheme='crs' if crs else 'legacy') for t in ('attack-urls', 'attack-ips', 'accounts', 'login-ips', 'ip-4xx')})
+        tables={t: first(cur, t, folder, limit=ROWS, scheme='crs' if crs else 'legacy') for t in ('attack-urls', 'attack-ips', 'accounts', 'login-ips', 'ip-4xx')})

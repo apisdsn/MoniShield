@@ -1616,3 +1616,21 @@ Measured on synthetic data, 1 million lines per day, 4 cores:
 | Command Center, time | 305 ms | 305 ms | about 6 ms |
 | Five users at once | 6.5 requests/s | | 157 requests/s |
 | Security, encrypted answer | 586 KB | about 90 KB | about 90 KB |
+
+## Stage 68 — Light Security tables (done, 2026-12-31)
+
+One account row listed up to 62 full address cells, so the page had 78,000 elements. Only the five tables changed.
+
+- **Compact mode of the table** (`lib/DataTable.svelte`, `lib/CompactRows.svelte`): same filter, sort and loading; rows of one height (64 px) with one value per cell and a "+N" button, a list of label / value lines on phones, 50 rows first (5 on phones).
+- **Row details** (`lib/RowDetails.svelte`): one dialog per table with the facts of the row, a tab per list, a filter, at most 100 entries at a time and Copy All.
+- **Pure logic** (`web/src/securityRows.js`): which status or flag comes first (a 2xx answer of a dangerous endpoint before the most frequent code), tabs of a row.
+- **Page answer** (`queries/security.py`): 50 rows per table.
+
+Tests: `tests/test_security_rows.mjs`, `tests/test_answers.py`, `tools/smoke_browser.cjs`.
+
+Measured in Chromium on synthetic data, 1 million lines per day, CPU slowed 4 times:
+
+| Security page | before | after |
+|---|---|---|
+| elements on the page | 77,692 | 6,962 |
+| drawn after the answer arrived | 7.0 s | 1.1 s |

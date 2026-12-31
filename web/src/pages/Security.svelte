@@ -2,12 +2,13 @@
      footnotes. One request: GET /api/v1/folders/{folder}/security (first-page tables included in the response).
      Stage 21: data.scheme = 'crs' (default) -> category = "CAPEC/CRS family" (e.g. '242/xss'), severity from the CRS
      rule, "Aturan" column holds the CRS ID, the footnote names CRS + version + the request parts inspected;
-     'legacy' -> old-system rule view. All data text is rendered as text. -->
+     'legacy' -> old-system rule view. All data text is rendered as text.
+     Stage 68: the tables are compact (one row height, one value per cell); the rest is in a details dialog per row. -->
 <script>
   import BlocklistDialog from '../lib/BlocklistDialog.svelte';
   import { lang, t } from '../i18n.js';
   import { api, withSource } from '../api.js';
-  import { num } from '../format.js';
+  import { num, tRange, dLabel } from '../format.js';
   import { route } from '../state.js';
   import Kpi from '../lib/Kpi.svelte';
   import ChartCard from '../lib/ChartCard.svelte';
@@ -15,10 +16,9 @@
   import DataTable from '../lib/DataTable.svelte';
   import Note from '../lib/Note.svelte';
   import Findings from '../lib/Findings.svelte';
-  import AttackUrl from '../lib/AttackUrl.svelte';
-  import IpCell from '../lib/IpCell.svelte';
-  import SeverityTag from '../lib/SeverityTag.svelte';
-  import StatusCode from '../lib/StatusCode.svelte';
+  import { site, ownNetwork } from '../site.js';
+  import { TZ } from '../tz.js';
+  import { PHONE, stepFor, needsVerify, statusList, flagKeys, flagLevel, multiAccount, catList, moreCount, timeCell, upstreamList, urlParts, rowTabs } from '../securityRows.js';
   import Skeleton from '../lib/Skeleton.svelte';
   import ErrorState from '../lib/ErrorState.svelte';
 
@@ -56,7 +56,6 @@
   const sev = (c) => (crs ? sevCrs[c] || 1 : SEV[c] || 1);
   const sevTok = (s) => (s === 3 ? '--err' : s === 2 ? '--warn' : '--neutral');
   const statusText = (sc) => Object.entries(sc).sort(([a], [b]) => a.localeCompare(b)).map(([c, n]) => `${c}×${n}`).join(' ');   // old form "200×3 401×1"
-  const has2xx = (sc) => Object.keys(sc).some((c) => c.startsWith('2'));
   const org = (o) => (o === 'Unknown' || o === 'Tidak diketahui' ? $t('sec.unknown_owner') : o);   // 'Tidak diketahui': servers before 2026-10-30
   const uniq = (a) => [...new Set(a)];
 
@@ -99,14 +98,133 @@
     return out;
   });
 
-  // "Sukses Dari IP Berbeda" flag -> "(ISP Sama)" when all successful IPs have the same ASN as one of the failed IPs (old)
-  const flagsOf = (r) => {
-    const same = r.ok_ips.length && r.ok_ips.every((ip) => r.fail_ips.some((f) => f.asn && f.asn === ip.asn));
-    return r.flags.map((f) => (f === 'Sukses Dari IP Berbeda' && same ? 'sukses_dari_ip_berbeda_isp_sama' : slug(f)));
-  };
+  // ---- compact tables (stage 68) ----
   // event note "<time> sukses dari <ip>" (old data, Indonesian sentence) -> bilingual
   const noteText = (n) => { const m = /^(.+) sukses dari (.+)$/.exec(n); return m ? $t('sec.note_ok_from', { time: m[1], ip: m[2] }) : n; };   // time as is (WIB, like the old one)
-  const accountsOf = (r) => new Set(r.accounts.map((u) => u.split('@')[0])).size;
+  const phoneQuery = window.matchMedia(PHONE);
+  let phone = $state(phoneQuery.matches);
+  $effect(() => {
+    const f = (e) => (phone = e.matches);
+    phoneQuery.addEventListener('change', f);
+    return () => phoneQuery.removeEventListener('change', f);
+  });
+  const step = $derived(stepFor(phone));
+
+  const PRIVATE = /^(10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/;
+  // network of an address: "AS… · CC · owner" (or private); `own` = the site's own network tag, written first
+  const network = (ip) => ({
+    text: ip.org ? `${ip.asn ? `AS${ip.asn} · ` : ''}${ip.cc} · ${ip.org}` : PRIVATE.test(ip.ip) ? $t('ip.private') : '',
+    own: ownNetwork($site, ip.org) ? $t('ip.own_network') : null,
+  });
+  const ipCell = (ip, x = {}) => {
+    if (!ip?.ip) return { main: '–', ...x };
+    const n = network(ip);
+    return { main: ip.ip, ip: ip.ip, sub: n.text || n.own, own: n.text ? n.own : null, ...x };
+  };
+  const tabName = (id) => $t(`sec.tab.${id}`);
+  const more = (total, tab) => ({ more: moreCount(total), tab, moreLabel: $t('sec.more_in', { n: num(moreCount(total), $lang), tab: tabName(tab) }) });
+  const count = (v, tone) => ({ main: num(v, $lang), tone: v ? tone : 'muted' });
+  const codeClass = (c) => (/^[1-5]\d\d$/.test(c) ? `s${c[0]}` : '');
+  const statusCell = (counts, verify = false) => {
+    const list = statusList(counts, verify), code = list[0]?.[0] ?? '–';
+    const warn = verify ? $t('sec.verify_2xx') : null;
+    return { main: code, tone: codeClass(code), alert: warn, title: warn ?? code, ...more(list.length, 'statuses') };
+  };
+  const shortDay = (s) => dLabel(s.slice(0, 10), $lang).replace(/ \d{4}$/, '');   // two days: without the year, so it fits
+  const colTime = $derived({ key: 'first', label: $t('col.time', { tz: TZ.label }), w: 11, sort: true, cell: (r) => {
+    const c = timeCell(r.first, r.last, $lang), full = tRange(r.first, r.last, $lang);
+    return { main: c.time, title: full, sub: c.dates ? `${shortDay(r.first)} – ${shortDay(r.last)}` : null };
+  } });
+  const colIp = (w, sort = true, key = 'ip') => ({ key, label: $t('sec.col.source_ip'), w, sort, cell: (r) => ipCell(r[key]) });
+  const numCol = (key, label, w, tone) => ({ key, label, w, type: 'num', sort: true, cell: (r) => count(r[key], tone) });
+
+  const colsUrls = $derived([
+    { key: 'category', label: $t('col.category'), w: 17.5, sort: true, cell: (r) => ({ main: cat(r.category), tag: r.severity, sub: crs ? capecId(r.category) : null }) },
+    { key: 'method_path', label: $t('col.endpoint'), w: 23.5, cell: (r) => {
+      const up = upstreamList(r)[0];
+      return { main: r.method_path, mono: true, open: true, wrap: true, sub: up === '-' ? $t('sec.host_rejected') : up, ...more(r.upstreams.length, 'upstreams'), tab: 'upstreams' };
+    } },
+    ...(crs ? [{ key: 'rules', label: $t('sec.col.rules'), w: 12, cell: (r) => ({ main: String(r.rules[0] ?? '–'), mono: true, title: data.rule_msgs?.[r.rules[0]], ...more(r.rules.length, 'rules') }) }] : []),
+    numCol('hits', $t('col.hits'), 8),
+    { key: 'status_counts', label: $t('col.status'), w: 10, cell: (r) => statusCell(r.status_counts, needsVerify(r)) },
+    { key: 'top_ip', label: $t('sec.col.source_ip'), w: 18, cell: (r) => ipCell(r.top_ip, r.top_ip ? more(r.ip_count, 'sources') : {}) },
+    colTime,
+  ]);
+  const colsIps = $derived([
+    colIp(22),
+    numCol('hits', $t('col.hits'), 9),
+    { key: 'cats', label: $t('col.category'), w: 22, cell: (r) => {
+      const list = catList(r.cats, sev), c = list[0]?.[0];
+      return c ? { main: cat(c), tag: sev(c), ...more(list.length, 'categories') } : { main: '–' };
+    } },
+    { key: 'status_counts', label: $t('col.status'), w: 10, cell: (r) => statusCell(r.status_counts) },
+    { key: 'ua', label: 'User-Agent', w: 26, cell: (r) => (r.ua ? { main: r.ua, open: true, wrap: true, tab: 'categories' } : { main: '–' }) },
+    colTime,
+  ]);
+  const colsAccounts = $derived([
+    { key: 'account', label: $t('sec.col.account'), w: 15.2, sort: true, cell: (r) => ({ main: r.account, tone: 'strong' }) },
+    numCol('fail', $t('sec.col.fail'), 5.9, 'WARN'),
+    numCol('lock', $t('sec.col.reset'), 6, 'ERROR'),
+    numCol('ok', $t('sec.col.ok'), 6.5),
+    ...['fail_ips', 'ok_ips'].map((key) => ({ key, label: $t(`sec.col.${key}`), w: 16.6, cell: (r) => ipCell(r[key][0], more(r[key].length, key)) })),
+    { key: 'flags', label: $t('sec.col.flags'), w: 22.2, cell: (r) => {
+      const f = flagKeys(r)[0];
+      return f ? { main: $t(`flag.${f}`), tag: flagLevel(f), ...more(r.flags.length, 'flags') } : { main: '–' };
+    } },
+    colTime,
+  ]);
+  const colsLogins = $derived([
+    colIp(22),
+    numCol('fail', $t('sec.wrong_pw'), 13, 'WARN'),
+    numCol('lock', $t('sec.col.reset'), 8, 'ERROR'),
+    numCol('ok', $t('sec.col.login_ok'), 14),
+    { key: 'accounts', label: $t('sec.col.accounts_tried'), w: 19, cell: (r) => ({ main: r.accounts[0] ?? '–', ...more(r.accounts.length, 'accounts') }) },
+    { key: 'multi', label: $t('sec.col.flags'), w: 13, cell: (r) => (multiAccount(r) ? { main: $t('sec.multi_account'), tag: 1 } : { main: '–' }) },
+    colTime,
+  ]);
+  const cols4xx = $derived([
+    colIp(22),
+    numCol('n', $t('sec.col.n4xx'), 13),
+    { key: 'ua', label: 'User-Agent', w: 65, cell: (r) => ({ main: r.ua || '–', wrap: true }) },
+  ]);
+
+  // details dialog: tabs from securityRows.js, here with words
+  const ipItem = (ip) => { const n = network(ip); return { a: ip.ip, ip: ip.ip, b: [n.own, n.text].filter(Boolean).join(' · ') }; };
+  const ITEMS = {
+    rules: (list) => list.map((id) => ({ a: String(id), b: data.rule_msgs?.[id], mono: true, copy: `${id} ${data.rule_msgs?.[id] || ''}`.trim() })),
+    statuses: (list) => list.map(([c, n]) => ({ a: c, n, tone: codeClass(c), copy: `${c} ${n}` })),
+    upstreams: (list, r) => list.map((up) => {
+      const u = urlParts(r.method_path, up, hosts);
+      const url = `${u.method} ${u.host ?? `[${up === '-' ? $t('sec.host_rejected') : $t('sec.host_unknown')}]`}${u.path}`.trim();
+      return { a: up, b: url, copy: up === '-' ? url : `${up} ${url}` };
+    }),
+    sources: (list, r) => [...list.map(ipItem),
+      ...(r.ip_count > 1 ? [{ a: $t('sec.dlg.more_ips', { n: num(r.ip_count - 1, $lang) }), b: $t('sec.dlg.search_raw'), note: true }] : [])],
+    categories: (list) => list.map(([c, n]) => ({ a: cat(c), n, tag: sev(c), copy: `${cat(c)} ${n}` })),
+    fail_ips: (list) => list.map(ipItem),
+    ok_ips: (list) => list.map(ipItem),
+    flags: (list) => list.map((f) => ({ a: $t(`flag.${f}`), tag: flagLevel(f) })),
+    accounts: (list) => list.map((a) => ({ a })),
+  };
+  const tabsFor = (kind, r) => rowTabs(kind, r, { crs, sev }).map((x) => ({ id: x.id, label: tabName(x.id), count: x.count, items: ITEMS[x.id](x.items, r) }));
+  const fact = (label, value, x = {}) => ({ label, value: value || '–', ...x });
+  const detailsUrls = (r, tab) => ({
+    title: r.method_path, sub: $t('sec.t.urls'), tab,
+    facts: [fact($t('col.category'), crs ? `${cat(r.category)} (${capecId(r.category)})` : cat(r.category)),
+      ...(needsVerify(r) ? [fact($t('col.status'), $t('sec.dlg.verify_2xx'), { warn: true })] : []),
+      fact('User-Agent', r.ua), fact($t('sec.dlg.size'), r.sizes.length ? $t('sec.dlg.bytes', { n: r.sizes.map((n) => num(n, $lang)).join(' · ') }) : '')],
+    tabs: tabsFor('urls', r),
+  });
+  const detailsIps = (r, tab) => ({
+    title: r.ip.ip, sub: $t('sec.t.ips'), tab,
+    facts: [fact($t('sec.dlg.network'), ipItem(r.ip).b), fact('User-Agent', r.ua)], tabs: tabsFor('ips', r),
+  });
+  const detailsAccounts = (r, tab) => ({
+    title: r.account, sub: $t('sec.t.accounts'), tab,
+    facts: [fact($t('sec.wrong_pw'), num(r.fail, $lang)), fact($t('sec.col.login_ok'), num(r.ok, $lang)),
+      ...(r.notes.length ? [fact($t('sec.dlg.events'), r.notes.map(noteText).join('\n'))] : [])], tabs: tabsFor('accounts', r),
+  });
+  const detailsLogins = (r, tab) => ({ title: r.ip.ip, sub: $t('sec.t.logins'), tab, facts: [fact($t('sec.dlg.network'), ipItem(r.ip).b)], tabs: tabsFor('logins', r) });
   let blOpen = $state(false);   // blocklist dialog (2026-10-07)
 </script>
 
@@ -155,25 +273,7 @@
         <Note>{$t('sec.no_nginx')}</Note>
       {/if}
 
-      <DataTable title={$t('sec.t.urls')} {folder} table="attack-urls" initial={T['attack-urls']} maxHeight={560} columns={[
-        { key: 'category', label: $t('col.category'), custom: true, sort: true, minw: 150 },
-        { key: 'method_path', label: $t('col.url'), custom: true, minw: 340 },
-        ...(crs ? [{ key: 'rules', label: $t('sec.col.rules'), custom: true, minw: 200 }] : []),
-        { key: 'hits', label: $t('col.hits'), type: 'num', sort: true },
-        { key: 'top_ip', label: 'IP', type: 'ip', more: (r) => r.ip_count - 1 },
-        { key: 'status_counts', label: $t('col.status'), custom: true },
-        { key: 'sizes', label: $t('sec.col.sizes'), type: 'num', fmt: (r) => r.sizes.join(', ') },
-        { key: 'upstreams', label: $t('sec.col.upstream'), custom: true, minw: 170 },
-        { key: 'first', label: $t('col.time'), type: 'range', to: 'last', cls: () => 'nowrap', sort: true },
-      ]}>
-        {#snippet cell(r, c)}
-          {#if c.key === 'category'}<span title={crs ? capecId(r.category) : undefined}><SeverityTag level={r.severity} text={cat(r.category)} /></span>{#if crs}<div class="muted small">{capecId(r.category)}</div>{/if}
-          {:else if c.key === 'rules'}<div class="small">{#each r.rules as id}<div class="rule" title={data.rule_msgs?.[id] || ''}><span class="mono">{id}</span>{#if data.rule_msgs?.[id]}<span class="muted"> · {data.rule_msgs[id]}</span>{/if}</div>{/each}</div>
-          {:else if c.key === 'method_path'}<AttackUrl methodPath={r.method_path} upstreams={r.upstreams} ua={r.ua} {hosts} />
-          {:else if c.key === 'status_counts'}<StatusCode counts={r.status_counts} />{#if r.severity >= 2 && has2xx(r.status_counts)}<div class="WARN small">{$t('sec.verify_2xx')}</div>{/if}
-          {:else if c.key === 'upstreams'}<div class="small">{#each r.upstreams as u}<div class="nowrap">{u}</div>{/each}</div>{/if}
-        {/snippet}
-      </DataTable>
+      <DataTable compact {step} title={$t('sec.t.urls')} {folder} table="attack-urls" initial={T['attack-urls']} columns={colsUrls} details={detailsUrls} />
 
       {#if T['attack-ips'].total}
         <p class="dl wide-row"><a class="btn" href={withSource(`/api/v1/folders/${encodeURIComponent(folder)}/security/attack-ips.csv`)} download>{$t('sec.csv', { n: num(T['attack-ips'].total, $lang) })}</a>
@@ -181,60 +281,16 @@
           <span class="muted small">{$t('sec.csv_note')}</span></p>
         <BlocklistDialog {folder} bind:open={blOpen} />
       {/if}
-      <DataTable title={$t('sec.t.ips')} {folder} table="attack-ips" initial={T['attack-ips']} maxHeight={560} columns={[
-        { key: 'ip', label: 'IP', type: 'ip', sort: true },
-        { key: 'hits', label: $t('col.hits'), type: 'num', sort: true },
-        { key: 'cats', label: $t('col.category'), custom: true, minw: 190 },
-        { key: 'status_counts', label: $t('col.status'), type: 'statuses' },
-        { key: 'ua', label: 'User-Agent', clip: true, minw: 220 },
-        { key: 'first', label: $t('col.time'), type: 'range', to: 'last', cls: () => 'nowrap', sort: true },
-      ]}>
-        {#snippet cell(r)}
-          {#each Object.entries(r.cats).sort((a, b) => sev(b[0]) - sev(a[0])) as [c, n]}<div class="tagrow"><SeverityTag level={sev(c)} text={cat(c)} /> <span class="muted">{num(n, $lang)}</span></div>{/each}
-        {/snippet}
-      </DataTable>
+      <DataTable compact {step} title={$t('sec.t.ips')} {folder} table="attack-ips" initial={T['attack-ips']} columns={colsIps} details={detailsIps} />
 
       {#if T.accounts.total}
-        <DataTable title={$t('sec.t.accounts')} {folder} table="accounts" initial={T.accounts} search={$route.q ? { text: $route.q, seq: $route.q, scroll: true } : null} maxHeight={560} columns={[
-          { key: 'account', label: $t('sec.col.account'), cls: () => 'strong', sort: true, minw: 170 },
-          { key: 'fail', label: $t('sec.col.fail'), type: 'num', cls: () => 'WARN', sort: true },
-          { key: 'lock', label: $t('sec.col.reset'), type: 'num', cls: (r) => (r.lock ? 'ERROR' : ''), sort: true },
-          { key: 'ok', label: $t('sec.col.ok'), type: 'num', sort: true },
-          { key: 'fail_ips', label: $t('sec.col.fail_ips'), type: 'ips' },
-          { key: 'ok_ips', label: $t('sec.col.ok_ips'), custom: true },
-          { key: 'flags', label: $t('sec.col.flags'), custom: true, minw: 220 },
-          { key: 'first', label: $t('col.time'), type: 'range', to: 'last', cls: () => 'nowrap', sort: true },
-        ]}>
-          {#snippet cell(r, c)}
-            {#if c.key === 'ok_ips'}{#each r.ok_ips as ip}<IpCell {ip} />{:else}<span class="muted">–</span>{/each}
-            {:else}
-              {#each flagsOf(r) as f}<div class="tagrow"><SeverityTag level={1} text={$t(`flag.${f}`)} /></div>{/each}
-              {#if r.notes.length}<div class="muted small">{#each r.notes as n}<div>{noteText(n)}</div>{/each}</div>{/if}
-            {/if}
-          {/snippet}
-        </DataTable>
+        <DataTable compact {step} title={$t('sec.t.accounts')} {folder} table="accounts" initial={T.accounts} search={$route.q ? { text: $route.q, seq: $route.q, scroll: true } : null}
+          columns={colsAccounts} details={detailsAccounts} />
       {/if}
 
-      <DataTable title={$t('sec.t.logins')} {folder} table="login-ips" initial={T['login-ips']} maxHeight={560} columns={[
-        { key: 'ip', label: 'IP', custom: true, sort: true },
-        { key: 'fail', label: $t('sec.wrong_pw'), type: 'num', cls: () => 'WARN', sort: true },
-        { key: 'lock', label: $t('sec.col.reset_3x'), type: 'num', cls: (r) => (r.lock ? 'ERROR' : ''), sort: true },
-        { key: 'ok', label: $t('sec.col.login_ok'), type: 'num', sort: true },
-        { key: 'accounts', label: $t('sec.col.accounts_tried'), custom: true, minw: 180 },
-        { key: 'first', label: $t('col.time'), type: 'range', to: 'last', cls: () => 'nowrap', sort: true },
-      ]}>
-        {#snippet cell(r, c)}
-          {#if c.key === 'ip'}
-            {#if accountsOf(r) >= 3}<div class="tagrow"><SeverityTag level={1} text={$t('sec.multi_account')} /></div>{/if}<IpCell ip={r.ip} />
-          {:else}<div class="small">{#each r.accounts as a}<div>{a}</div>{/each}</div>{/if}
-        {/snippet}
-      </DataTable>
+      <DataTable compact {step} title={$t('sec.t.logins')} {folder} table="login-ips" initial={T['login-ips']} columns={colsLogins} details={detailsLogins} />
 
-      <DataTable title={$t('sec.t.ip4xx')} {folder} table="ip-4xx" initial={T['ip-4xx']} columns={[
-        { key: 'ip', label: 'IP', type: 'ip', sort: true },
-        { key: 'n', label: $t('sec.col.n4xx'), type: 'num', sort: true },
-        { key: 'ua', label: 'User-Agent', clip: true },
-      ]} />
+      <DataTable compact {step} title={$t('sec.t.ip4xx')} {folder} table="ip-4xx" initial={T['ip-4xx']} columns={cols4xx} />
     </div>
     <p class="muted foot">{crs ? $t('sec.footnote_crs', { version: data.crs.version, pl: data.crs.paranoia, n: data.crs.rules, th: data.crs.threshold }) : $t('sec.footnote')}</p>
   </div>
@@ -246,8 +302,4 @@
   .foot { font-size: 0.75rem; margin-top: 18px; }
   .wide-row { grid-column: 1 / -1; margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
   .wide-row .small { font-size: 0.75rem; }
-  .rule { overflow-wrap: anywhere; }
-  :global(.small) { font-size: 0.75rem; }
-  :global(td.strong) { font-weight: 600; }
-  .tagrow { margin: 2px 0; white-space: nowrap; }
 </style>

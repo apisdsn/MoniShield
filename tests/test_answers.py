@@ -239,3 +239,12 @@ def test_security_findings_with_log4shell_rows():
     assert found['by_critical_category'] == [dict(category='66', **one(40, '203.0.113.3', 'shop')),
                                              dict(category='63', **one(30, '203.0.113.4', 'web')),
                                              dict(category='126', **one(20, '203.0.113.5', 'files'))]
+
+
+def test_security_answer_carries_50_rows_per_table():
+    con = db.open(':memory:')
+    db.insert_rows(con, 'agg_crs_url', [['2026-01-02', '66/sqli', f'GET /{i}', '66/sqli', 3, [942100], i + 1, 1, '203.0.113.1', {'404': 1}, [], ['shop'], 'ua',
+                                         '2026-01-02 01:00:00', '2026-01-02 02:00:00'] for i in range(60)])
+    table = q_security.security(con.cursor(), '2026-01-02', config.Config())['tables']['attack-urls']
+    con.close()
+    assert table['total'] == 60 and len(table['rows']) == 50 == q_security.ROWS
