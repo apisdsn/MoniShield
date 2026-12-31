@@ -15,7 +15,7 @@
 // most (lower on a slow device, frames.js); stops by itself when the map is not visible, the tab is hidden, or paused.
 // Direction is readable without motion too: base arcs get a faint -> bright gradient.
 
-import { FLOW_RATES, due, frameGuard } from './frames.js';
+import { FLOW_RATES, due, frameGuard, globeTurns } from './frames.js';
 
 const MAX = 320;          // maximum active particles
 const TAIL = 0.14;        // tail length (fraction of the arc)
@@ -181,7 +181,8 @@ export class FlowAnimator {
   _frame(now) {
     this.raf = 0;
     if (!this._active()) return;
-    if (this.guard.sample(now) && !this.guard.rate) { this._clear(); this.onslow?.(); return; }
+    if (globeTurns()) this.guard.pause();
+    else if (this.guard.sample(now) && !this.guard.rate) { this._clear(); this.onslow?.(); return; }
     if (due(now, this.last, this.guard.rate)) {
       this.last = now;
       if (!this.live) for (const a of this.arcs) if (now >= a.next) { this._spawn(a, now); a.next = now + a.every * (0.8 + Math.random() * 0.4); }

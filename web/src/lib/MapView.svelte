@@ -46,7 +46,7 @@
   import { num, compactNum } from '../format.js';
   import { load as loadPref, save as savePref } from '../store.js';
   import { FlowAnimator, arcGradient, routeOf } from './mapFlow.js';
-  import { SPIN_RATES, due, frameGuard, overlayOpen, userActivity } from './frames.js';
+  import { SPIN_RATES, due, frameGuard, overlayOpen, setTurning, userActivity } from './frames.js';
   import Icon from './Icon.svelte';
 
   /** points: [{lat, lon, city, region, cc, ips, requests, modules: {module: n}, dim?}] (ascending); server: {ip, lat, lon, city, cc}.
@@ -465,7 +465,8 @@
   $effect(() => {
     if (!ready || !spinning) return;
     let raf = 0, last = performance.now();
-    const user = userActivity();
+    const user = userActivity(), who = {};
+    setTurning(who, true);
     spinGuard.pause();
     const turn = (now) => {
       raf = requestAnimationFrame(turn);
@@ -478,7 +479,7 @@
       map.jumpTo({ center: [c.lng - (SPIN * dt) / 1000, c.lat] }, { spin: true });
     };
     raf = requestAnimationFrame(turn);
-    return () => { cancelAnimationFrame(raf); user.stop(); };
+    return () => { cancelAnimationFrame(raf); user.stop(); setTurning(who, false); };
   });
   function toggleSpin() {
     if (spinning) { wantSpin = false; return; }

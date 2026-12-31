@@ -12,7 +12,7 @@
   import { load as loadPref, save as savePref } from '../store.js';
   import { LAYERS, FINDINGS, STRANDS, OTHER, matches, layerCounts, chips as chipsOf, services as servicesOf, strands, perLine } from '../pathFlow.js';
   import { rgba } from './mapFlow.js';
-  import { due, frameGuard } from './frames.js';
+  import { due, frameGuard, globeTurns } from './frames.js';
   import Flag from './Flag.svelte';
   import Icon from './Icon.svelte';
 
@@ -134,7 +134,8 @@
   function frame(now) {
     raf = 0;
     if (!moving || !seen || document.hidden) return;
-    if (guard.sample(now) && !guard.rate) { slow = true; return; }
+    if (globeTurns()) guard.pause();
+    else if (guard.sample(now) && !guard.rate) { slow = true; return; }
     if (due(now, last, guard.rate)) {
       time += Math.min(0.1, (now - last) / 1000);
       last = now;

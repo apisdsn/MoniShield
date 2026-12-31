@@ -32,6 +32,12 @@ export function frameGuard({ rates = FLOW_RATES, slowMs = 1000 / 24, windowMs = 
   };
 }
 
+// While a globe turns, the whole map is drawn again for every step: frames are long because of that, not because of the
+// small animations, which are not judged then (their guards must not freeze them for it).
+const turning = new Set();
+export const setTurning = (who, on) => (on ? turning.add(who) : turning.delete(who));
+export const globeTurns = () => turning.size > 0;
+
 /** Is a step due? `rate` steps per second, with a little slack for the jitter of animation frames. */
 export const due = (now, last, rate) => rate > 0 && now - last >= 1000 / rate - 4;
 
