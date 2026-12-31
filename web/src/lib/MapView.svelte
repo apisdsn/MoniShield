@@ -30,6 +30,7 @@
   const GLOBE_LAT = 14;                            // centre latitude of the globe's World view
   // places of a flag label around its dot, tried in this order until one is free
   const OFFSETS = [[-44, -24], [46, -22], [50, 26], [-50, 20], [0, -38], [14, 38], [-60, -2], [62, 0], [44, -46], [-44, -46], [44, 48], [-44, 48]];
+  const onlyCC = (codes) => ['in', ['get', 'cc'], ['literal', codes]];
   function graticule() {
     const line = (coordinates) => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates } });
     const range = (a, b, step) => Array.from({ length: Math.round((b - a) / step) + 1 }, (_, i) => a + i * step);
@@ -151,10 +152,10 @@
         { id: 'sea', type: 'background', paint: { 'background-color': c.sea } },
         ...(rich ? [{ id: 'grat', type: 'line', source: 'grat', layout: { visibility: globe ? 'visible' : 'none' }, paint: { 'line-color': c.coast, 'line-width': 0.6, 'line-opacity': 0.28 } }] : []),
         { id: 'land', type: 'fill', source: 'land', paint: { 'fill-color': c.land } },
-        ...(rich ? [{ id: 'tint', type: 'fill', source: 'countries', paint: { 'fill-color': c.accent, 'fill-opacity': 0 } }] : []),
+        ...(rich ? [{ id: 'tint', type: 'fill', source: 'countries', filter: onlyCC([]), paint: { 'fill-color': c.accent, 'fill-opacity': 0 } }] : []),
         { id: 'coast', type: 'line', source: 'land', paint: { 'line-color': c.coast, 'line-width': 0.5 } },
         { id: 'borders', type: 'line', source: 'borders', paint: { 'line-color': c.coast, 'line-width': 0.75 } },
-        ...(rich ? [{ id: 'tint-line', type: 'line', source: 'countries', paint: { 'line-color': c.accent, 'line-width': 0.7, 'line-opacity': 0 } }] : []),
+        ...(rich ? [{ id: 'tint-line', type: 'line', source: 'countries', filter: onlyCC([]), paint: { 'line-color': c.accent, 'line-width': 0.7, 'line-opacity': 0 } }] : []),
         { id: 'prov', type: 'line', source: 'prov', minzoom: 4, paint: { 'line-color': c.coast, 'line-width': 0.5, 'line-dasharray': [3, 2] } },
         { id: 'arcs', type: 'line', source: 'arcs', layout: { 'line-cap': 'round' }, paint: { 'line-gradient': arcGradient(c.accent), 'line-width': ['get', 'w'], 'line-opacity': ['get', 'op'] } },
         { id: 'clusters', type: 'circle', source: 'loc', filter: ['has', 'point_count'],
@@ -210,10 +211,14 @@
     }
     return [...m.values()].sort((a, b) => b.n - a.n || a.cc.localeCompare(b.cc));
   }
+  let tinted = '';
   function tint(all) {
     if (!map?.getLayer('tint')) return;
     const max = Math.max(1, ...all.map((c) => c.n));
     const match = (value) => (all.length ? ['match', ['get', 'cc'], ...all.flatMap((c) => [c.cc, value(c)]), 0] : 0);
+    // only countries with requests are drawn: an outline at opacity 0 would still cost its share of every frame
+    const codes = all.map((c) => c.cc).sort();
+    if (codes.join() !== tinted) { tinted = codes.join(); for (const id of ['tint', 'tint-line']) map.setFilter(id, onlyCC(codes)); }
     map.setPaintProperty('tint', 'fill-opacity', match((c) => (c.dim ? 0.1 : 0.16 + 0.44 * Math.sqrt(c.n / max))));
     map.setPaintProperty('tint-line', 'line-opacity', match((c) => (c.dim ? 0.2 : 0.55)));
   }
@@ -394,25 +399,39 @@
     return () => {
       alive = false; offTheme?.(); offLang?.(); window.removeEventListener('monishield:map-pulse', onPulse);
       window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); io.disconnect();
+      cancelAnimationFrame(pending); clearTimeout(pending);
       for (const p of pins.values()) p.marker.remove();
       pins.clear(); anim?.destroy(); anim = null; map?.remove(); map = null;
     };
   });
 
-  // data changes (e.g. module selected): replace source contents; the camera is not touched
-  $effect(() => {
+  // Data changes (filter, module): the page answers in this frame (pressed state, "Showing …", lists), the map follows right
+  // after it was painted; only the sources whose content changed get new data, and the camera is not touched.
+  let shown = {}, pending = 0, painted = null;
+  function afterPaint(fn) {
+    cancelAnimationFrame(pending);
+    pending = requestAnimationFrame(() => (pending = setTimeout(fn, 0)));
+  }
+  function applyData() {
+    if (!map) return;
+    if (painted !== tone) { if (painted !== null) repaint(); painted = tone; }
     const onGlobe = globe, d = features(points, onGlobe);
-    void server;
-    if (!ready || !map) return;
-    map.getSource('loc')?.setData(d.loc); map.getSource('top')?.setData(d.top); map.getSource('arcs')?.setData(d.arcs); map.getSource('srv')?.setData(srvFC());
+    const set = (id, data) => { const key = JSON.stringify(data); if (shown[id] !== key) { shown[id] = key; map.getSource(id)?.setData(data); } };
+    set('loc', d.loc); set('top', d.top); set('arcs', d.arcs); set('srv', srvFC());
     anim?.setData(points, server, onGlobe);
     if (rich) map.setPaintProperty('points', 'circle-radius', pointPaint(colors(), d.max)['circle-radius']);
     map.setPaintProperty('clusters', 'circle-radius', ['interpolate', ['linear'], ['sqrt', ['get', 'requests']], 0, 12, Math.sqrt(Math.max(d.max * 4, 1)), 22]);
+    syncPins();
+  }
+  $effect(() => {
+    void [points, server, globe, tone];
+    if (!ready) return;
     tip = null;
+    untrack(() => afterPaint(applyData));
   });
   $effect(() => { const l = live; anim?.setLive(l); });
-  $effect(() => { void [points, country, tone, $lang]; if (ready) untrack(syncPins); });
-  $effect(() => { void tone; if (ready) untrack(repaint); });
+  // the flag labels (and the tint) change with the data above; a chosen country, the tone or the language only change these
+  $effect(() => { void [country, tone, $lang]; if (ready) untrack(() => afterPaint(applyData)); });
   $effect(() => { void [globe, spinning, $lang]; if (ready && rich) tick().then(measure); });
   // preset from the Indonesia | World buttons
   let lastPreset = null;
@@ -489,7 +508,6 @@
     Object.assign(map._locale, uiText(l));
     map.cooperativeGestures.disable(); map.cooperativeGestures.enable();
     map.getCanvas().setAttribute('aria-label', label);
-    const d = features(points, globe); map.getSource('loc')?.setData(d.loc); map.getSource('top')?.setData(d.top);   // "N IP · N req" and country names follow the language
     tip = null;
   }
 
