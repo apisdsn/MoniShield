@@ -44,7 +44,8 @@
   import { theme } from '../theme.js';
   import { num, compactNum } from '../format.js';
   import { load as loadPref, save as savePref } from '../store.js';
-  import { FlowAnimator, flowSources, flowLayers, arcGradient, tailGradient, routeOf } from './mapFlow.js';
+  import { FlowAnimator, arcGradient, routeOf } from './mapFlow.js';
+  import { SPIN_RATES, due, frameGuard, overlayOpen, userActivity } from './frames.js';
   import Icon from './Icon.svelte';
 
   /** points: [{lat, lon, city, region, cc, ips, requests, modules: {module: n}, dim?}] (ascending); server: {ip, lat, lon, city, cc}.
@@ -58,17 +59,39 @@
   let tip = $state(null), full = $state(false);   // tip: {x, y, kind, ...}
   let anim = null;
   let wantSpin = $state(!matchMedia('(prefers-reduced-motion: reduce)').matches);
-  const spinning = $derived(globe && preset === 'world' && wantSpin && !country);
+  let slow = $state(false);   // the device cannot keep up with the turning globe: it stands until the user starts it
+  const spinGuard = frameGuard({ rates: SPIN_RATES, windowMs: 2000, warmMs: 3000 });
+  const spinning = $derived(globe && preset === 'world' && wantSpin && !slow && !country);
   let held = false, seen = true, userMoved = false, ring = $state(null);   // held: pointer on the map or a label
   const pref = loadPref('map_anim', null);
   let playing = $state(pref === null ? !matchMedia('(prefers-reduced-motion: reduce)').matches : pref === '1');
-  function togglePlay() { playing = !playing; savePref('map_anim', playing ? '1' : '0'); anim?.setPlaying(playing); }
+  let flowSlow = $state(false);   // stands still on a slow device: the button shows "play"
+  const moving = $derived(playing && !flowSlow);
+  function togglePlay() {
+    playing = !moving; savePref('map_anim', playing ? '1' : '0');
+    if (playing) anim?.force();   // the user's own choice wins over the frame guard
+    flowSlow = false;
+    anim?.setPlaying(playing);
+  }
   /** One real event (e.g. from Kafka): a particle from (lat, lon) to the server. -> true when drawn. */
   export function pulse(ev) { return anim?.pulse(ev) ?? false; }
 
   const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
   const place = (p, l) => [p.city, p.region, $countryName(p.cc)].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join(', ') || (l === 'en' ? 'Unknown' : 'Tidak diketahui');
   const shortName = (p) => p.city || p.region || $countryName(p.cc) || '?';
+
+  /** The map with its particles as a PNG. The WebGL canvas keeps no copy of its picture, so it is drawn again and read in
+   *  the same task. The flag labels are not part of it. */
+  function snapshot() {
+    if (!map) return '';
+    const source = map.getCanvas(), out = document.createElement('canvas');
+    map.redraw();
+    out.width = source.width; out.height = source.height;
+    const g = out.getContext('2d');
+    g.drawImage(source, 0, 0);
+    if (anim?.canvas.width) g.drawImage(anim.canvas, 0, 0, out.width, out.height);
+    return out.toDataURL('image/png');
+  }
 
   // Data -> GeoJSON
   function features(pts, onGlobe) {
@@ -118,7 +141,6 @@
         borders: { type: 'geojson', data: `${o}/map/borders-country.geojson` },
         prov: { type: 'geojson', data: `${o}/map/borders-province-id.geojson` },
         arcs: { type: 'geojson', data: d.arcs, lineMetrics: true },   // lineMetrics: directional gradient (origin faint -> server bright)
-        ...flowSources(),
         loc: { type: 'geojson', data: d.loc, cluster: true, clusterRadius: 40, clusterMaxZoom: 7,
           clusterProperties: { requests: ['+', ['get', 'requests']], ips: ['+', ['get', 'ips']], dim: ['min', ['get', 'dim']] } },
         top: { type: 'geojson', data: d.top },
@@ -135,7 +157,6 @@
         ...(rich ? [{ id: 'tint-line', type: 'line', source: 'countries', paint: { 'line-color': c.accent, 'line-width': 0.7, 'line-opacity': 0 } }] : []),
         { id: 'prov', type: 'line', source: 'prov', minzoom: 4, paint: { 'line-color': c.coast, 'line-width': 0.5, 'line-dasharray': [3, 2] } },
         { id: 'arcs', type: 'line', source: 'arcs', layout: { 'line-cap': 'round' }, paint: { 'line-gradient': arcGradient(c.accent), 'line-width': ['get', 'w'], 'line-opacity': ['get', 'op'] } },
-        ...flowLayers(c.accent, c.server),
         { id: 'clusters', type: 'circle', source: 'loc', filter: ['has', 'point_count'],
           paint: { 'circle-color': c.accent, 'circle-opacity': ['case', ['==', ['get', 'dim'], 1], 0.08, 0.28], 'circle-stroke-color': c.accent, 'circle-stroke-width': 2, 'circle-stroke-opacity': ['case', ['==', ['get', 'dim'], 1], 0.3, 0.9],
             'circle-radius': ['interpolate', ['linear'], ['sqrt', ['get', 'requests']], 0, 12, Math.sqrt(Math.max(d.max * 4, 1)), 22] } },
@@ -233,6 +254,17 @@
       p.el.classList.toggle('dim', !!country && c.cc !== country);
       p.el.style.borderColor = c.cc === country ? `var(--${tone === 'err' ? 'err' : 'accent'})` : '';
     }
+    measure();
+  }
+  // Everything placing the labels needs from the page's layout, so that a map render (every step of the rotation) reads none
+  const size = { W: 0, H: 0, taken: [] };
+  function measure() {
+    if (!map) return;
+    size.W = box.clientWidth; size.H = box.clientHeight;
+    const base = box.getBoundingClientRect(), scale = base.width / (size.W || 1) || 1;
+    size.taken = [...wrap.querySelectorAll('.ctl .mb, .rot, .attr')].map((e) => e.getBoundingClientRect()).filter((r) => r.width)
+      .map((r) => [(r.left - base.left) / scale, (r.top - base.top) / scale, (r.right - base.left) / scale, (r.bottom - base.top) / scale]);
+    for (const p of pins.values()) p.half = p.el.offsetWidth / 2;
     place_pins();
   }
   // on the camera's side of the globe: the horizon of a perspective view is where cos(angle from the centre) = R / (R + d)
@@ -242,19 +274,17 @@
   };
   function place_pins() {
     if (!map || !pins.size) return;
-    const W = box.clientWidth, H = box.clientHeight, base = box.getBoundingClientRect(), scale = base.width / (W || 1) || 1;
-    const taken = [...wrap.querySelectorAll('.ctl .mb, .rot, .attr')].map((e) => e.getBoundingClientRect()).filter((r) => r.width)
-      .map((r) => [(r.left - base.left) / scale, (r.top - base.top) / scale, (r.right - base.left) / scale, (r.bottom - base.top) / scale]);
+    const { W, H } = size;
+    const taken = [...size.taken];
     if (server) { const s = map.project([server.lon, server.lat]); taken.push([s.x - 9, s.y - 9, s.x + 9, s.y + 9]); }
     const free = (x0, y0, x1, y1) => x0 >= 4 && x1 <= W - 4 && y0 >= 4 && y1 <= H - 4 && !taken.some((u) => x1 + 4 > u[0] && x0 - 4 < u[2] && y1 + 4 > u[1] && y0 - 4 < u[3]);
     const order = [...pins].sort((a, b) => (b[0] === country) - (a[0] === country) || b[1].n - a[1].n);
     for (const [, p] of order) {
-      const at = map.project([p.lon, p.lat]), half = p.el.offsetWidth / 2;
+      const at = map.project([p.lon, p.lat]), half = p.half || 0;
       let off = null;
       if ((!globe || inFront(p.lon, p.lat)) && at.x >= 0 && at.x <= W && at.y >= 0 && at.y <= H)
         off = [p.off, ...OFFSETS].find(([dx, dy]) => free(at.x + dx - half, at.y + dy - 14, at.x + dx + half, at.y + dy + 14)) || null;
-      p.el.style.visibility = off ? 'visible' : 'hidden';
-      p.line.style.display = off ? '' : 'none';
+      if (!!off !== p.shown) { p.shown = !!off; p.el.style.visibility = off ? 'visible' : 'hidden'; p.line.style.display = off ? '' : 'none'; }
       if (!off) continue;
       if (off !== p.off) { p.off = off; p.marker.setOffset(off); }
       taken.push([at.x + off[0] - half, at.y + off[1] - 14, at.x + off[0] + half, at.y + off[1] + 14]);
@@ -263,14 +293,14 @@
   }
   // The globe is seen in perspective: MapLibre's camera (field of view 36.87°) stands 1.5 map heights away, so a sphere of
   // radius R (512·2^zoom / 2π·cos(latitude) pixels) shows with the radius d·R/√(d² + 2dR).
-  const camera = () => 1.5 * box.clientHeight;
+  const camera = () => 1.5 * (size.H || box.clientHeight);
   const seenRadius = (R, d) => (d * R) / Math.sqrt(d * d + 2 * d * R);
   const globeRadius = () => (512 * 2 ** map.getZoom()) / (2 * Math.PI * Math.cos(map.getCenter().lat * RAD));
   /** The outline of the globe (the map has no edge of its own). */
   function outline() {
     if (!map || !globe) return (ring = null);
     const r = seenRadius(globeRadius(), camera());
-    ring = r < Math.hypot(box.clientWidth, box.clientHeight) ? r : null;
+    ring = r < Math.hypot(size.W, size.H) ? r : null;
   }
 
   // Views: the presets; the globe's World view shows the whole sphere, centred towards the server's side of the world
@@ -313,30 +343,34 @@
           container: box, style: style(LF, d, colors(), l), ...(view() || { bounds: PRESETS[preset], fitBoundsOptions: { padding: 12 } }),
           maxZoom: 10, minZoom: 0.5, renderWorldCopies: false, dragRotate: false, pitchWithRotate: false, touchPitch: false,
           cooperativeGestures: true, attributionControl: false, locale: uiText(l), maxPitch: 0,
-          canvasContextAttributes: { preserveDrawingBuffer: tall },   // Command Center: the canvas is included in the PDF summary print (Stage 24)
+          pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
         });
         box.__map = map;   // read by test tools (browser test scripts): position, zoom, drawn features
         map.touchZoomRotate.disableRotation();
         map.keyboard.disableRotation();
         map.getCanvas().setAttribute('aria-label', label);
+        wrap.__snapshot = snapshot;   // the PDF summary of the Command Center (Stage 24)
         map.on('load', () => {
           ready = true;
           anim = new FlowAnimator(map, box);
-          anim.setLive(live); anim.setPlaying(playing); anim.setData(points, server, globe);
+          anim.onslow = () => (flowSlow = true);
+          const c = colors();
+          anim.setColors(c.accent, c.server); anim.setLive(live); anim.setPlaying(playing); anim.setData(points, server, globe);
           box.__flow = anim;   // read by test tools (like __map)
           if (!pub) {
             leads = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
             leads.setAttribute('class', 'leads'); leads.setAttribute('aria-hidden', 'true');
-            map.getCanvas().after(leads);
+            anim.canvas.after(leads);
             loadShapes().then((shapes) => { map?.getSource('countries')?.setData(shapes); });
             map.on('render', () => { place_pins(); outline(); });
-            syncPins(); outline();
+            syncPins(); measure(); outline();
+            document.fonts?.ready.then(() => map && measure());
           }
         });
         map.on('error', (e) => { if (/WebGL/i.test(String(e?.error?.message))) failed = true; });
         map.on('movestart', (e) => { if (!e.spin) tip = null; });
         for (const id of ['dragstart', 'zoomstart']) map.on(id, (e) => { if (e.originalEvent) userMoved = true; });
-        map.on('resize', () => { if (!userMoved && !country) fit(0); });
+        map.on('resize', () => { if (!pub) measure(); if (!userMoved && !country) fit(0); });
         for (const id of ['points', 'clusters', 'server']) {
           map.on('mouseenter', id, () => (map.getCanvas().style.cursor = 'pointer'));
           map.on('mouseleave', id, () => { map.getCanvas().style.cursor = ''; if (!tip?.sticky) tip = null; });
@@ -379,6 +413,7 @@
   $effect(() => { const l = live; anim?.setLive(l); });
   $effect(() => { void [points, country, tone, $lang]; if (ready) untrack(syncPins); });
   $effect(() => { void tone; if (ready) untrack(repaint); });
+  $effect(() => { void [globe, spinning, $lang]; if (ready && rich) tick().then(measure); });
   // preset from the Indonesia | World buttons
   let lastPreset = null;
   $effect(() => { const p = preset; if (ready && map && lastPreset !== null && p !== lastPreset) untrack(fit); lastPreset = p; });
@@ -406,25 +441,29 @@
       else if (preset === 'world') map.easeTo({ center: [map.getCenter().lng, GLOBE_LAT], duration: 600 });
     });
   });
-  // the slow rotation of the globe: not while held, a tooltip is open, the map is off screen or the tab hidden
+  // the slow rotation of the globe, at most 30 steps a second: not while held, a tooltip, popover, dialog or menu is open,
+  // the user scrolls, zooms or types, the map is off screen or the tab hidden. A device that cannot keep up stops it.
   $effect(() => {
     if (!ready || !spinning) return;
     let raf = 0, last = performance.now();
+    const user = userActivity();
+    spinGuard.pause();
     const turn = (now) => {
       raf = requestAnimationFrame(turn);
-      const dt = now - last;
-      if (dt < 33) return;
+      if (held || tip || !seen || document.hidden || !map || user.busy(now) || map.isMoving() || map.isZooming() || overlayOpen()) { spinGuard.pause(); last = now; return; }
+      if (spinGuard.sample(now) && !spinGuard.rate) { slow = true; return; }
+      if (!due(now, last, spinGuard.rate)) return;
+      const dt = Math.min(now - last, 100);
       last = now;
-      if (held || tip || !seen || document.hidden || !map || map.isMoving() || map.isZooming()) return;
       const c = map.getCenter();
-      map.jumpTo({ center: [c.lng - (SPIN * Math.min(dt, 100)) / 1000, c.lat] }, { spin: true });
+      map.jumpTo({ center: [c.lng - (SPIN * dt) / 1000, c.lat] }, { spin: true });
     };
     raf = requestAnimationFrame(turn);
-    return () => cancelAnimationFrame(raf);
+    return () => { cancelAnimationFrame(raf); user.stop(); };
   });
   function toggleSpin() {
     if (spinning) { wantSpin = false; return; }
-    wantSpin = true;
+    wantSpin = true; spinGuard.force(); slow = false;   // the user's own choice wins over the frame guard
     if (country) onselect?.(null);
     preset = 'world';
   }
@@ -432,10 +471,11 @@
   function repaint() {
     if (!map) return;
     const c = colors();
+    anim?.setColors(c.accent, c.server);
     const set = (id, k, v) => map.getLayer(id) && map.setPaintProperty(id, k, v);
     set('sea', 'background-color', c.sea); set('land', 'fill-color', c.land); set('coast', 'line-color', c.coast); set('borders', 'line-color', c.coast);
     set('prov', 'line-color', c.coast); set('arcs', 'line-gradient', arcGradient(c.accent));
-    set('flow-tail', 'line-gradient', tailGradient(c.accent)); set('flow-head', 'circle-color', c.accent); set('flow-glow', 'circle-color', c.accent); set('flow-ripple', 'circle-stroke-color', c.server); set('clusters', 'circle-color', c.accent); set('clusters', 'circle-stroke-color', c.accent);
+    set('clusters', 'circle-color', c.accent); set('clusters', 'circle-stroke-color', c.accent);
     set('points', 'circle-color', c.accent); set('points', 'circle-stroke-color', c.accent); set('server', 'circle-color', c.server); set('server', 'circle-stroke-color', c.halo);
     set('grat', 'line-color', c.coast); set('tint', 'fill-color', c.accent); set('tint-line', 'line-color', c.accent);
     for (const id of ['lbl-kab', 'lbl-prov', 'lbl-country-small', 'lbl-country']) { set(id, 'text-color', c.muted); set(id, 'text-halo-color', c.halo); }
@@ -491,9 +531,9 @@
     <button type="button" class="mb" aria-label={$t('map.zoom_in')} title={$t('map.zoom_in')} onclick={() => zoom(1)}>{#if pub}+{:else}<Icon name="plus" />{/if}</button>
     <button type="button" class="mb" aria-label={$t('map.zoom_out')} title={$t('map.zoom_out')} onclick={() => zoom(-1)}>{#if pub}−{:else}<Icon name="minus" />{/if}</button>
     <button type="button" class="mb" aria-label={$t('map.reset')} title={$t('map.reset')} onclick={() => fit()}>{#if pub}⤢{:else}<Icon name="reset" />{/if}</button>
-    <button type="button" class="mb" aria-pressed={playing} aria-label={$t(playing ? 'map.anim_pause' : 'map.anim_play')} title={$t(playing ? 'map.anim_pause' : 'map.anim_play')}
+    <button type="button" class="mb" aria-pressed={moving} aria-label={$t(moving ? 'map.anim_pause' : 'map.anim_play')} title={$t(moving ? 'map.anim_pause' : 'map.anim_play')}
       onclick={togglePlay}>
-      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">{#if playing}<rect x="3.5" y="2.5" width="3" height="11" rx="1" fill="currentColor" /><rect x="9.5" y="2.5" width="3" height="11" rx="1" fill="currentColor" />{:else}<path d="M4.5 2.8v10.4a.6.6 0 0 0 .9.5l8.2-5.2a.6.6 0 0 0 0-1L5.4 2.3a.6.6 0 0 0-.9.5Z" fill="currentColor" />{/if}</svg></button>
+      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">{#if moving}<rect x="3.5" y="2.5" width="3" height="11" rx="1" fill="currentColor" /><rect x="9.5" y="2.5" width="3" height="11" rx="1" fill="currentColor" />{:else}<path d="M4.5 2.8v10.4a.6.6 0 0 0 .9.5l8.2-5.2a.6.6 0 0 0 0-1L5.4 2.3a.6.6 0 0 0-.9.5Z" fill="currentColor" />{/if}</svg></button>
     <button type="button" class="mb fs" aria-pressed={full} aria-label={$t(full ? 'map.exit_full' : 'map.full')} title={$t(full ? 'map.exit_full' : 'map.full')} onclick={toggleFull}>{#if pub}{full ? '×' : '⛶'}{:else}<Icon name={full ? 'close' : 'expand'} />{/if}</button>
   </div>
   {#if globe}

@@ -10,13 +10,19 @@
 //            arc when the location is not on the map yet. `live` mode turns off ambient so only real events
 //            move. Other code only needs to send the window event `monishield:map-pulse` {lat, lon, n}.
 //
-// Cheap: only two small GeoJSON sources updated ±30 times/second (max. MAX particles); stops by itself when the map
-// is not visible, the tab is hidden, or paused. Direction is readable without motion too: base arcs get a faint -> bright gradient.
+// The particles are drawn on a 2D canvas laid over the map canvas (stage 66), projected with the map's own projection:
+// the animation never changes a map source, so with a still camera MapLibre does not render at all. 30 steps a second at
+// most (lower on a slow device, frames.js); stops by itself when the map is not visible, the tab is hidden, or paused.
+// Direction is readable without motion too: base arcs get a faint -> bright gradient.
+
+import { FLOW_RATES, due, frameGuard } from './frames.js';
 
 const MAX = 320;          // maximum active particles
-const FPS_MS = 33;        // ±30 fps
 const TAIL = 0.14;        // tail length (fraction of the arc)
 const RIPPLE_MS = 1100;
+const SAMPLES = 48;       // points of a route, computed once per data change
+const GLOW = 2.8;         // radius of the glow around a particle head, times the head's radius
+const RAD_ = Math.PI / 180;
 
 export function rgba(color, a) {
   const m = /^#?([0-9a-f]{6})$/i.exec((color || '').trim());
@@ -52,37 +58,61 @@ export function routeOf(x0, y0, x1, y1, globe = false) {
 }
 const at = (a, s) => { const u = 1 - s; return [u * u * a.x0 + 2 * u * s * a.cx + s * s * a.x1, u * u * a.y0 + 2 * u * s * a.cy + s * s * a.y1]; };
 const durOf = (a) => Math.min(3200, Math.max(900, 800 + Math.hypot(a.x1 - a.x0, a.y1 - a.y0) * 45));
-const FC = (features) => ({ type: 'FeatureCollection', features });
 
-export const flowSources = () => ({
-  'flow-tail': { type: 'geojson', data: FC([]), lineMetrics: true },
-  'flow-head': { type: 'geojson', data: FC([]) },
-  'flow-ripple': { type: 'geojson', data: FC([]) },
-});
-
-export const flowLayers = (accent, server) => [
-  { id: 'flow-tail', type: 'line', source: 'flow-tail', layout: { 'line-cap': 'round' },
-    paint: { 'line-width': ['get', 'w'], 'line-gradient': tailGradient(accent) } },
-  { id: 'flow-glow', type: 'circle', source: 'flow-head',   // glow around the particle head
-    paint: { 'circle-radius': ['*', ['get', 'r'], 2.8], 'circle-color': accent, 'circle-blur': 1, 'circle-opacity': 0.3 } },
-  { id: 'flow-head', type: 'circle', source: 'flow-head',
-    paint: { 'circle-radius': ['get', 'r'], 'circle-color': accent, 'circle-blur': 0.35, 'circle-opacity': 0.95 } },
-  { id: 'flow-ripple', type: 'circle', source: 'flow-ripple',
-    paint: { 'circle-radius': ['get', 'r'], 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': server, 'circle-stroke-width': 1.5,
-      'circle-stroke-opacity': ['get', 'op'] } },
-];
-export const tailGradient = (accent) => ['interpolate', ['linear'], ['line-progress'], 0, rgba(accent, 0), 1, rgba(accent, 0.9)];
 export const arcGradient = (accent) => ['interpolate', ['linear'], ['line-progress'], 0, rgba(accent, 0.25), 1, accent];
 
+/** The route's points, so that a frame only reads them. */
+function sampled(a) {
+  a.pts = Array.from({ length: SAMPLES + 1 }, (_, k) => a.at(k / SAMPLES));
+  return a;
+}
+const pointAt = (a, s) => {
+  const x = Math.min(SAMPLES - 1e-6, Math.max(0, s * SAMPLES)), i = x | 0, f = x - i, p = a.pts[i], q = a.pts[i + 1];
+  return [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f];
+};
+
+/** Glow and head of a particle as one picture (the look of a blurred circle), head radius `R` pixels. */
+function headSprite(accent) {
+  const R = 16, size = Math.ceil(2 * GLOW * R), mid = size / 2;
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d');
+  const disc = (radius, blur, alpha) => {   // full up to 1 - blur of the radius, then a smooth fade to the edge
+    const fill = g.createRadialGradient(mid, mid, 0, mid, mid, radius);
+    for (let k = 0; k <= 4; k++) { const t = k / 4; fill.addColorStop(1 - blur + blur * t, rgba(accent, alpha * (1 - t * t * (3 - 2 * t)))); }
+    g.fillStyle = fill;
+    g.fillRect(0, 0, size, size);
+  };
+  disc(GLOW * R, 1, 0.3);
+  disc(R, 0.35, 0.95);
+  return { image: c, scale: size / R };   // drawn size = head radius * scale
+}
+
 export class FlowAnimator {
-  /** map: maplibre Map that has loaded flowSources/flowLayers; box: map element (for visibility detection). */
+  /** map: a loaded maplibre Map; box: map element (for visibility detection). `this.canvas` lies over the map's canvas. */
   constructor(map, box) {
     this.map = map; this.arcs = []; this.parts = []; this.ripples = []; this.server = null; this.globe = false;
-    this.on = true; this.live = false; this.visible = true; this.raf = 0; this.last = 0; this.cleared = true;
+    this.on = true; this.live = false; this.visible = true; this.raf = 0; this.last = 0; this.drawn = false;
+    this.frames = 0; this.moved = false; this.accent = '#000000'; this.serverColor = '#000000'; this.sprite = null;
+    this.guard = frameGuard({ rates: FLOW_RATES, windowMs: 4000, warmMs: 3000 });
+    this.onslow = null;   // called when the device is too slow for the animation (it stands still)
+    this.canvas = document.createElement('canvas');
+    this.canvas.className = 'flow'; this.canvas.setAttribute('aria-hidden', 'true');
+    this.canvas.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none';
+    map.getCanvas().after(this.canvas);
+    // a moving camera: draw again with the frame MapLibre renders, so the particles stay on their routes
+    this._onMove = () => { this.moved = true; };
+    this._onRender = () => { if (this.moved) { this.moved = false; if (this.drawn) this._paint(performance.now()); } };
+    map.on('move', this._onMove); map.on('resize', this._onMove); map.on('render', this._onRender);
     this.io = new IntersectionObserver(([e]) => { this.visible = e.isIntersecting; this._kick(); });
     this.io.observe(box);
     this._onVis = () => this._kick();
     document.addEventListener('visibilitychange', this._onVis);
+  }
+
+  setColors(accent, server) {
+    this.accent = accent; this.serverColor = server; this.sprite = headSprite(accent);
+    if (this.drawn) this._paint(performance.now());
   }
 
   /** pts: [{lon, lat, requests, dim?}], server: {lon, lat} — ambient arcs rebuilt (travelling particles dropped).
@@ -93,7 +123,7 @@ export class FlowAnimator {
     const max = Math.max(1, ...pts.map((p) => p.requests || 0));
     const now = performance.now();
     this.arcs = this.server ? pts.filter((p) => !p.dim).map((p) => {
-      const a = routeOf(p.lon, p.lat, this.server.lon, this.server.lat, globe);
+      const a = sampled(routeOf(p.lon, p.lat, this.server.lon, this.server.lat, globe));
       const share = Math.sqrt((p.requests || 0) / max);
       a.every = 3800 - 3200 * share;            // ms between particles: 0.6 s (largest) .. 3.8 s (smallest)
       a.w = 1.5 + 2.5 * share;
@@ -101,17 +131,20 @@ export class FlowAnimator {
       return a;
     }) : [];
     this.parts = []; this.ripples = [];
+    this._clear();
     this._kick();
   }
 
   setPlaying(on) { this.on = on; if (!on) this._clear(); this._kick(); }
   setLive(live) { this.live = live; this._kick(); }
+  /** The user asked for the animation: full rate from now on, whatever the device measures. */
+  force() { this.guard.force(); this._kick(); }
 
   /** One real event from (lat, lon) toward the server; n = request count (max. 5 particles, staggered). */
   pulse({ lat, lon, n = 1, w = 2.5 }) {
     if (!this.server || !Number.isFinite(lat) || !Number.isFinite(lon)) return false;
     let a = this.arcs.find((x) => Math.abs(x.x0 - lon) < 0.05 && Math.abs(x.y0 - lat) < 0.05);
-    if (!a) { a = routeOf(lon, lat, this.server.lon, this.server.lat, this.globe); a.w = w; }
+    if (!a) { a = sampled(routeOf(lon, lat, this.server.lon, this.server.lat, this.globe)); a.w = w; }
     const now = performance.now();
     for (let k = 0; k < Math.min(5, Math.max(1, n)); k++) this._spawn(a, now + k * 140);
     this._kick();
@@ -121,7 +154,10 @@ export class FlowAnimator {
   destroy() {
     cancelAnimationFrame(this.raf); this.raf = 0;
     this.io.disconnect();
+    this.map.off('move', this._onMove); this.map.off('resize', this._onMove); this.map.off('render', this._onRender);
     document.removeEventListener('visibilitychange', this._onVis);
+    this.canvas.remove();
+    this.arcs = []; this.parts = []; this.onslow = null;
   }
 
   // Internals
@@ -129,44 +165,100 @@ export class FlowAnimator {
     if (this.parts.length >= MAX) return;
     this.parts.push({ a, t0, dur: durOf(a) });
   }
-  _active() { return this.on && this.visible && !document.hidden && (this.parts.length || this.ripples.length || (!this.live && this.arcs.length)); }
+  _active() { return this.on && this.guard.rate > 0 && this.visible && !document.hidden && (this.parts.length || this.ripples.length || (!this.live && this.arcs.length)); }
   _kick() {
     if (this.raf || !this._active()) return;
+    this.guard.pause();
     this.raf = requestAnimationFrame((t) => this._frame(t));
   }
   _clear() {
-    if (this.cleared) return;
-    for (const id of ['flow-tail', 'flow-head', 'flow-ripple']) this.map.getSource(id)?.setData(FC([]));
-    this.cleared = true;
+    if (!this.drawn) return;
+    const g = this.canvas.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    this.drawn = false;
   }
   _frame(now) {
     this.raf = 0;
     if (!this._active()) return;
-    if (now - this.last >= FPS_MS) {
+    if (this.guard.sample(now) && !this.guard.rate) { this._clear(); this.onslow?.(); return; }
+    if (due(now, this.last, this.guard.rate)) {
       this.last = now;
       if (!this.live) for (const a of this.arcs) if (now >= a.next) { this._spawn(a, now); a.next = now + a.every * (0.8 + Math.random() * 0.4); }
-      const tails = [], heads = [], keep = [];
-      for (const p of this.parts) {
-        if (now < p.t0) { keep.push(p); continue; }
-        const s = (now - p.t0) / p.dur;
-        if (s >= 1) { if (this.ripples.length < 8) this.ripples.push(now); continue; }
-        keep.push(p);
-        const e = s * s * (3 - 2 * s);          // slow at the start/end
-        const s0 = Math.max(0, e - TAIL);
-        tails.push({ type: 'Feature', properties: { w: p.a.w }, geometry: { type: 'LineString', coordinates: [0, 0.25, 0.5, 0.75, 1].map((k) => p.a.at(s0 + (e - s0) * k)) } });
-        heads.push({ type: 'Feature', properties: { r: 1.6 + p.a.w * 0.7 }, geometry: { type: 'Point', coordinates: p.a.at(e) } });
-      }
-      this.parts = keep;
+      this.parts = this.parts.filter((p) => {
+        if (now < p.t0 || now - p.t0 < p.dur) return true;
+        if (this.ripples.length < 8) this.ripples.push(now);
+        return false;
+      });
       this.ripples = this.ripples.filter((t0) => now - t0 < RIPPLE_MS);
-      const rip = this.server ? this.ripples.map((t0) => {
-        const k = (now - t0) / RIPPLE_MS;
-        return { type: 'Feature', properties: { r: 7 + 16 * k, op: 0.7 * (1 - k) }, geometry: { type: 'Point', coordinates: [this.server.lon, this.server.lat] } };
-      }) : [];
-      this.map.getSource('flow-tail')?.setData(FC(tails));
-      this.map.getSource('flow-head')?.setData(FC(heads));
-      this.map.getSource('flow-ripple')?.setData(FC(rip));
-      this.cleared = false;
+      this.frames++;
+      this._paint(now);
     }
-    this._kick();
+    this.raf = requestAnimationFrame((t) => this._frame(t));
+  }
+  /** The map's canvas sets the size (same resolution), and the camera where a place shows. -> (lon, lat) => [x, y, k] | null;
+   *  k = how much smaller a circle looks away from the middle of the globe; null = behind the globe. */
+  _camera() {
+    const source = this.map.getCanvas(), c = this.canvas;
+    const w = parseFloat(source.style.width) || source.clientWidth, h = parseFloat(source.style.height) || source.clientHeight;
+    if (c.width !== source.width || c.height !== source.height) { c.width = source.width; c.height = source.height; }
+    if (c.style.width !== source.style.width || c.style.height !== source.style.height) { c.style.width = source.style.width; c.style.height = source.style.height; }
+    const g = c.getContext('2d');
+    g.setTransform(c.width / (w || 1), 0, 0, c.height / (h || 1), 0, 0);
+    g.clearRect(0, 0, w, h);
+    const map = this.map;
+    if (!this.globe) return { g, to: (lon, lat) => { const p = map.project([lon, lat]); return [p.x, p.y, 1]; } };
+    // the camera stands 1.5 map heights from a sphere of radius R (as in MapView): a point is in front when the angle from
+    // the middle of the view has cos > R / (R + d)
+    const mid = map.getCenter(), R = (512 * 2 ** map.getZoom()) / (2 * Math.PI * Math.cos(mid.lat * RAD_)), d = 1.5 * h;
+    const s = Math.sin(mid.lat * RAD_), co = Math.cos(mid.lat * RAD_), horizon = R / (R + d);
+    return { g, to: (lon, lat) => {
+      const cos = s * Math.sin(lat * RAD_) + co * Math.cos(lat * RAD_) * Math.cos((lon - mid.lng) * RAD_);
+      if (cos <= horizon) return null;
+      const p = map.project([lon, lat]);
+      return [p.x, p.y, d / (d + R * (1 - cos))];
+    } };
+  }
+  _paint(now) {
+    const { g, to } = this._camera();
+    const heads = [], tail = [];
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    for (const p of this.parts) {
+      if (now < p.t0) continue;
+      const s = (now - p.t0) / p.dur;
+      if (s >= 1) continue;
+      const e = s * s * (3 - 2 * s);          // slow at the start/end
+      const s0 = Math.max(0, e - TAIL);
+      tail.length = 0;
+      for (let k = 0; k <= 4; k++) { const q = pointAt(p.a, s0 + (e - s0) * (k / 4)); const xy = to(q[0], q[1]); if (xy) tail.push(xy); }
+      if (!tail.length) continue;
+      const first = tail[0], end = tail[tail.length - 1];
+      if (tail.length > 1 && (first[0] !== end[0] || first[1] !== end[1])) {
+        const fade = g.createLinearGradient(first[0], first[1], end[0], end[1]);
+        fade.addColorStop(0, rgba(this.accent, 0)); fade.addColorStop(1, rgba(this.accent, 0.9));
+        g.strokeStyle = fade; g.lineWidth = p.a.w; g.beginPath(); g.moveTo(first[0], first[1]);
+        for (let k = 1; k < tail.length; k++) g.lineTo(tail[k][0], tail[k][1]);
+        g.stroke();
+      }
+      const head = to(...pointAt(p.a, e));
+      if (head) heads.push(head[0], head[1], (1.6 + p.a.w * 0.7) * head[2]);
+    }
+    const sp = this.sprite;
+    if (sp) for (let i = 0; i < heads.length; i += 3) { const size = heads[i + 2] * sp.scale; g.drawImage(sp.image, heads[i] - size / 2, heads[i + 1] - size / 2, size, size); }
+    const home = this.server && to(this.server.lon, this.server.lat);
+    if (home) {
+      g.strokeStyle = this.serverColor; g.lineWidth = 1.5;
+      for (const t0 of this.ripples) {
+        const k = (now - t0) / RIPPLE_MS;
+        if (k >= 1) continue;
+        g.globalAlpha = 0.7 * (1 - k); g.beginPath(); g.arc(home[0], home[1], (7 + 16 * k) * home[2] + 0.75, 0, 7); g.stroke();
+      }
+      g.globalAlpha = 1;
+      // the server dot (radius 7 + 2 of outline, a map layer below this canvas) stays on top
+      g.globalCompositeOperation = 'destination-out';
+      g.beginPath(); g.arc(home[0], home[1], 9 * home[2], 0, 7); g.fill();
+      g.globalCompositeOperation = 'source-over';
+    }
+    this.drawn = true;
   }
 }
