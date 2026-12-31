@@ -110,7 +110,7 @@ jobs:
       - name: Check that the Indonesian and English dictionaries match
         run: node tools/check_i18n.mjs
       - name: Run the formatter tests
-        run: node --test tests/test_format.mjs tests/test_state.mjs tests/test_calendar.mjs tests/test_path_flow.mjs tests/test_collectors.mjs tests/test_servers.mjs tests/test_i18n_case.mjs
+        run: node --test tests/test_format.mjs tests/test_state.mjs tests/test_calendar.mjs tests/test_path_flow.mjs tests/test_frames.mjs tests/test_collectors.mjs tests/test_servers.mjs tests/test_i18n_case.mjs
 
   caddy:
     name: Caddy configuration
