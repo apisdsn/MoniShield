@@ -16,33 +16,13 @@
   import Sidebar from './lib/Sidebar.svelte';
   import VolumeBand from './lib/VolumeBand.svelte';
   import Header from './lib/Header.svelte';
-  import LogFormats from './pages/LogFormats.svelte';
-  import AnalysisSettings from './pages/AnalysisSettings.svelte';
-  import Containers from './pages/Containers.svelte';
   import EmptyState from './lib/EmptyState.svelte';
   import ErrorState from './lib/ErrorState.svelte';
   import Toast, { toast } from './lib/Toast.svelte';
-  import Login from './pages/Login.svelte';
-  import Landing from './pages/Landing.svelte';
-  import ChangePassword from './pages/ChangePassword.svelte';
   import AccountDialogs, { openAccount } from './lib/AccountDialogs.svelte';
   import ConfigDialogs, { openConfig } from './lib/ConfigDialogs.svelte';
-  import Pods from './pages/Pods.svelte';
-  import Business from './pages/Business.svelte';
-  import Tracing from './pages/Tracing.svelte';
-  import RawLogs from './pages/RawLogs.svelte';
-  import CommandCenter from './pages/CommandCenter.svelte';
-  import IpProfile from './pages/IpProfile.svelte';
-  import AdminUsers from './pages/AdminUsers.svelte';
-  import AdminIngest from './pages/AdminIngest.svelte';
-  import Collectors from './pages/Collectors.svelte';
-  import Servers from './pages/Servers.svelte';
-  import Overview from './pages/Overview.svelte';
-  import Service from './pages/Service.svelte';
-  import Trends from './pages/Trends.svelte';
-  import Security from './pages/Security.svelte';
-  import RootCause from './pages/RootCause.svelte';
-  import Availability from './pages/Availability.svelte';
+  import Lazy from './lib/Lazy.svelte';
+  import { preloadPages } from './pages.js';
 
   let screen = $state('boot');          // boot | home | login | force-password | app
   let me = $state(null), meta = $state(null), summary = $state(null);
@@ -125,6 +105,8 @@
     const off2 = onReconnect(() => reload());
     return () => { off1(); off2(); };
   });
+
+  $effect(() => { if (screen === 'app') preloadPages(); });
 
   // very wide screens: the signed-in app is drawn larger (scale.js); the public home page and the sign-in screens stay at 1
   $effect(() => { if (screen === 'app') return followScale(); });
@@ -298,15 +280,15 @@
 <svelte:window onkeydown={onkey} />
 
 {#if screen === 'home'}
-  <Landing />
+  <Lazy of="landing" bare />
 {:else if screen === 'boot'}
   {#if bootError}
     <main id="main" class="center"><ErrorState error={bootError} onretry={boot} /></main>
   {/if}
 {:else if screen === 'login'}
-  <Login {expired} {onlogin} />
+  <Lazy of="login" bare {expired} {onlogin} />
 {:else if screen === 'force-password'}
-  <ChangePassword forced ondone={() => onlogin({ ...me, must_change_password: false })} onlogout={logout} />
+  <Lazy of="change-password" bare forced ondone={() => onlogin({ ...me, must_change_password: false })} onlogout={logout} />
 {:else}
   <a class="skip" href="#main" onclick={(e) => { e.preventDefault(); document.getElementById('main')?.focus(); }}>{$t('ui.skip')}</a>
   <aside id="side" class="side" class:open={drawer} class:collapsed aria-label={$t('nav.label')}>
@@ -358,17 +340,17 @@
           <a class="btn" href={build({ tab: 'overview', service: null, folder, module: null })}>{$t('action.to_overview')}</a>
         </EmptyState>
       {:else if $route.tab === 'admin/users'}
-        <AdminUsers {me} onme={refreshMe} />
+        <Lazy of="admin-users" {me} onme={refreshMe} {onready} />
       {:else if $route.tab === 'admin/ingest'}
-        <AdminIngest onfinished={reload} />
+        <Lazy of="admin-ingest" onfinished={reload} {onready} />
       {:else if $route.tab === 'collectors'}
-        <Collectors {onready} />
+        <Lazy of="collectors" {onready} />
       {:else if $route.tab === 'admin/log-formats'}
-        <LogFormats {onready} />
+        <Lazy of="log-formats" {onready} />
       {:else if $route.tab === 'admin/analysis'}
-        <AnalysisSettings {onready} />
+        <Lazy of="analysis-settings" {onready} />
       {:else if $route.tab === 'servers'}
-        <Servers admin={me.role === 'admin'} {reloadKey} {onready} />
+        <Lazy of="servers" admin={me.role === 'admin'} {reloadKey} {onready} />
       {:else if !folders.length}
         <EmptyState title={$t('state.no_data')} text={me.role === 'admin' ? '' : $t('state.no_data_user')}>
           {#if me.role === 'admin'}<a class="btn primary" href={build({ tab: 'admin/ingest', service: null })}>{$t('menu.ingest')}</a>{/if}
@@ -376,33 +358,33 @@
       {:else}
         {#key $route.tab + '/' + ($route.service || '')}
           {#if $route.tab === 'overview'}
-            <Overview {folder} {summary} {reloadKey} {onready} containers={!!meta?.containers && meta.source === 'collector'} />
+            <Lazy of="overview" {folder} {summary} {reloadKey} {onready} containers={!!meta?.containers && meta.source === 'collector'} />
           {:else if $route.tab === 'security'}
-            <Security {folder} hosts={meta?.hosts || {}} {reloadKey} {onready} />
+            <Lazy of="security" {folder} hosts={meta?.hosts || {}} {reloadKey} {onready} />
           {:else if $route.tab === 'root-causes'}
-            <RootCause {folder} dnsUpstream={meta?.dns_upstream || ''} {reloadKey} {onready} admin={me.role === 'admin'} />
+            <Lazy of="root-causes" {folder} dnsUpstream={meta?.dns_upstream || ''} {reloadKey} {onready} admin={me.role === 'admin'} />
           {:else if $route.tab === 'availability'}
-            <Availability {folder} {reloadKey} {onready} admin={me.role === 'admin'} />
+            <Lazy of="availability" {folder} {reloadKey} {onready} admin={me.role === 'admin'} />
           {:else if $route.tab === 'trends'}
-            <Trends {reloadKey} {onready} />
+            <Lazy of="trends" {reloadKey} {onready} />
           {:else if $route.tab === 'command-center'}
-            <CommandCenter {folder} server={meta?.server} {reloadKey} {onready} />
+            <Lazy of="command-center" {folder} server={meta?.server} {reloadKey} {onready} />
           {:else if $route.tab === 'pods'}
             {#if meta?.containers && meta.source === 'collector'}
-              <Containers {folder} {reloadKey} {onready} admin={me.role === 'admin'} />
+              <Lazy of="containers" {folder} {reloadKey} {onready} admin={me.role === 'admin'} />
             {:else}
-              <Pods {folder} {summary} {reloadKey} {onready} />
+              <Lazy of="pods" {folder} {summary} {reloadKey} {onready} />
             {/if}
           {:else if $route.tab === 'business'}
-            <Business {folder} {summary} {reloadKey} {onready} admin={me.role === 'admin'} />
+            <Lazy of="business" {folder} {summary} {reloadKey} {onready} admin={me.role === 'admin'} />
           {:else if $route.tab === 'tracing'}
-            <Tracing {folder} hosts={meta?.hosts || {}} {reloadKey} {onready} admin={me.role === 'admin'} />
+            <Lazy of="tracing" {folder} hosts={meta?.hosts || {}} {reloadKey} {onready} admin={me.role === 'admin'} />
           {:else if $route.tab === 'raw-logs'}
-            <RawLogs {folder} {summary} {onready} />
+            <Lazy of="raw-logs" {folder} {summary} {onready} />
           {:else if $route.tab === 'ip'}
-            <IpProfile {folder} ip={$route.service} {reloadKey} {onready} />
+            <Lazy of="ip" {folder} ip={$route.service} {reloadKey} {onready} />
           {:else if $route.tab === 'service'}
-            <Service {folder} service={$route.service} server={meta?.server} {reloadKey} {onready} />
+            <Lazy of="service" {folder} service={$route.service} server={meta?.server} {reloadKey} {onready} />
           {/if}
         {/key}
       {/if}

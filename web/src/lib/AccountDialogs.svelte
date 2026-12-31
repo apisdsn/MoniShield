@@ -4,15 +4,16 @@
      stays a full screen (ChangePassword forced). -->
 <script module>
   import { writable } from 'svelte/store';
+  import { pages } from '../pages.js';
   export const account = writable(null);   // null | 'password' | 'email'
-  export function openAccount(kind) { account.set(kind); }
+  // the dialog opens when its form is loaded, so that the first field can take the focus
+  export function openAccount(kind) { pages.load(kind === 'email' ? 'account-email' : 'change-password').finally(() => account.set(kind)); }
 </script>
 
 <script>
   import { t } from '../i18n.js';
   import Dialog from './Dialog.svelte';
-  import ChangePassword from '../pages/ChangePassword.svelte';
-  import AccountEmail from '../pages/AccountEmail.svelte';
+  import Lazy from './Lazy.svelte';
   let { onme = null, returnFocus = null } = $props();
 
   const close = () => account.set(null);
@@ -21,8 +22,8 @@
 </script>
 
 <Dialog bind:open={pwOpen} title={$t('pw.title')} onclose={close} {returnFocus}>
-  {#if pwOpen}<ChangePassword embedded ondone={close} oncancel={close} />{/if}
+  {#if pwOpen}<Lazy of="change-password" bare embedded ondone={close} oncancel={close} />{/if}
 </Dialog>
 <Dialog bind:open={emOpen} title={$t('em.title')} onclose={close} {returnFocus}>
-  {#if emOpen}<AccountEmail embedded ondone={() => { onme?.(); close(); }} />{/if}
+  {#if emOpen}<Lazy of="account-email" bare embedded ondone={() => { onme?.(); close(); }} />{/if}
 </Dialog>
