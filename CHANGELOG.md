@@ -7,6 +7,7 @@ Starting with this repo, every commit uses [Conventional Commits](https://www.co
 ## [Unreleased]
 
 ### Changed
+- **Faster CI**: files that already passed every check are not tested again in the next stage (pull request, `dev`, `stg`, `prd`), and the Python tests run on four cores (`docs/07-deploy-vps.md` §13).
 - **Smoother UI** (stage 66): the Command Center map animation no longer redraws the map, the rotation and animations slow down or stop on a device that cannot keep up, filter clicks answer at once, pages load when first opened, `countries.geojson` is smaller and static files are cached. The design is unchanged.
 
 ### Added
