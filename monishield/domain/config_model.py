@@ -141,6 +141,7 @@ class Config:
     url_borders: str = 'https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_admin_0_boundary_lines_land.geojson'
     url_provinces: str = 'https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_admin_1_states_provinces.geojson'
     url_countries: str = rules.COUNTRIES_URL
+    url_country_shapes: str = rules.COUNTRY_SHAPES_URL
     url_geonames: str = rules.GEONAMES_URL
     telegram_api: str = 'https://api.telegram.org'
     # reference data refresh & other limits

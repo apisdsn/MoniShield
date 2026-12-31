@@ -6,11 +6,11 @@ from fastapi.testclient import TestClient
 
 from monishield.domain import accounts
 from monishield.domain.errors import Fail
-from monishield.infrastructure import db
+from monishield.infrastructure import config, db, refdata
 from monishield.infrastructure.derive import statements, steps
 from monishield.infrastructure.queries import command as q_command, map as q_map, path as q_path
 from monishield.interfaces.api import app as appmod
-from test_api import B, X, admin, as_user, cfg, client, error_code, make_user  # noqa: F401  (fixtures)
+from test_api import B, admin, as_user, cfg, client, error_code, make_user  # noqa: F401  (fixtures)
 
 FOLDER = '2026-10-11'
 T0 = datetime.datetime(2026, 10, 11, 1, 0, 0)
@@ -168,3 +168,19 @@ def test_roles(client):
 def test_public_map_still_has_no_addresses(client):
     r = client.get('/api/v1/public/map')
     assert r.status_code == 200 and not re.search(r'\b\d{1,3}(\.\d{1,3}){3}\b', json.dumps(r.json()))
+
+
+# Map files
+def test_country_shapes_keep_only_the_code():
+    ring = [[[106.123456, -6.987654], [107.0, -6.0], [106.0, -7.0]]]
+    feature = lambda **p: dict(type='Feature', properties=p, geometry=dict(type='Polygon', coordinates=ring))
+    got = refdata.country_shapes(dict(features=[feature(ISO_A2='-99', ISO_A2_EH='FR', NAME='France'), feature(ISO_A2='ID'), feature(ISO_A2='-99', ISO_A2_EH='-99')]))
+    assert [f['properties'] for f in got] == [{'cc': 'FR'}, {'cc': 'ID'}] and got[0]['geometry']['coordinates'][0][0] == [106.12, -6.99]
+
+
+def test_a_missing_country_file_is_built_but_the_old_map_stays_ready(tmp_path):
+    cfg = dataclasses.replace(config.Config(), data_dir=str(tmp_path / 'data'), cache_dir=str(tmp_path / 'cache'))
+    (tmp_path / 'data' / 'map').mkdir(parents=True)
+    for f in refdata.MAP_FILES: (tmp_path / 'data' / 'map' / f).write_text('{}')
+    assert refdata.map_ready(cfg) and not refdata.map_complete(cfg)
+    assert 'countries.geojson' not in refdata.build_map_files(cfg, offline=True) and refdata.map_ready(cfg)   # nothing to build it from: no error

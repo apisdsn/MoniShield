@@ -27,7 +27,7 @@ export const ADMIN = ['admin/users', 'admin/ingest', 'collectors', 'admin/log-fo
 export const NO_DATE = ['servers', 'collectors', 'admin/log-formats', 'admin/analysis'];
 export const SOURCES = ['s3', 'kafka', 'collector'];   // data sources (the API's ?source=); S3 is the default and is not written to the address
 const DIALOGS = ['password', 'email', 'admin/configuration', 'admin/notifications'];
-const SERVER = /^\/(api|map|swagger|assets|fonts)(\/|$)/;   // paths the server answers itself (never app pages)
+const SERVER = /^\/(api|map|swagger|assets|fonts|flags)(\/|$)/;   // paths the server answers itself (never app pages)
 
 /** ?next= of the sign-in page -> an app address to go to afterwards; anything else (other sites "//x", server paths,
  *  the sign-in page itself) -> /overview. Not an open redirect. */

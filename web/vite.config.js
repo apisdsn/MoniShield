@@ -2,7 +2,7 @@
 // at 127.0.0.1:8000; /api and /map are proxied there so the session cookie stays same-origin.
 import { defineConfig } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 const api = 'http://127.0.0.1:8000';
 
@@ -31,9 +31,21 @@ const swaggerAssets = {
   },
 };
 
+// Country flags (Command Center map and lists): the 4x3 SVG files of flag-icons (MIT) copied to dist/flags/<cc>.svg with the
+// licence. Served by our own server like every asset; never inlined in the bundle and never loaded from another site.
+const FLAGS = 'node_modules/flag-icons/';
+const flagAssets = {
+  name: 'monishield-flag-assets',
+  closeBundle() {
+    mkdirSync('dist/flags', { recursive: true });
+    for (const f of readdirSync(FLAGS + 'flags/4x3')) copyFileSync(`${FLAGS}flags/4x3/${f}`, `dist/flags/${f}`);
+    copyFileSync(FLAGS + 'LICENSE', 'dist/flags/LICENSE.txt');
+  },
+};
+
 export default defineConfig({
-  plugins: [svelte(), noExternalLinks, swaggerAssets],
+  plugins: [svelte(), noExternalLinks, swaggerAssets, flagAssets],
   // chunkSizeWarningLimit: MapLibre ±1 MB, a separate chunk loaded only when the map is opened
   build: { outDir: 'dist', emptyOutDir: true, chunkSizeWarningLimit: 1100, sourcemap: false },
-  server: { proxy: { '/api': api, '/map': api } },
+  server: { proxy: { '/api': api, '/map': api, '/flags': api } },
 });
