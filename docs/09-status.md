@@ -12,7 +12,7 @@ on a local computer). Update this file whenever an item below changes. The stage
 | Version | 2.0.0 + the *Unreleased* changes in `CHANGELOG.md` |
 | Code | Clean architecture (domain / application / infrastructure / interfaces), enforced by `tests/test_architecture.py` |
 | Language | Code, comments, docs, commit messages, server messages, API values, CLI output: English. UI: Indonesian and English. |
-| Tests | pytest: every test passes on the sample lines in `tests/fixtures/` (2 skip without optional services). Web: build, `tools/check_i18n.mjs`, `tests/test_format.mjs`, `tests/test_state.mjs` (page addresses), `tests/test_calendar.mjs` (calendar logic). |
+| Tests | pytest: every test passes on the sample lines in `tests/fixtures/` (2 skip without optional services). Web: build, `tools/check_i18n.mjs`, `tests/test_format.mjs`, `tests/test_state.mjs` (page addresses), `tests/test_calendar.mjs` (calendar logic), `tests/test_frames.mjs` (frame guard), `tests/test_lazy.mjs` (lazy pages). |
 | CI | `.github/workflows/ci.yml`: commit messages, pytest, web build, Caddy configuration (`caddy validate` with the official image), browser smoke test (`tools/smoke_browser.cjs`, every page for all three sources and both languages); all must pass before the deploy job on `prd`, except that a merge into `prd` whose file tree already has a green run (the merged `stg` commit) skips them and deploys at once. |
 | Deploy | Automatic deploy of `prd` from this repository, first run 2026-10-28 (`2e564e4`, app healthy). Secrets in the GitHub environment `production`. |
 | Server today | `/srv/MoniShield`, a checkout of this repository (compose project `monishield`, profiles `https,kafka`). The site's own values are in its `.env`; the portfolio site is `deploy/sites/portfolio.caddy` there (not in git). |
@@ -123,6 +123,12 @@ Questions answered along the way, recorded so they are not asked again:
    (`auto` detection, per-file re-parse, CLI) and 1e (Log formats page, docs).
 
 ## Known issues
+
+- Turning the globe redraws the whole map at every step (about 120-200 ms per frame with software WebGL, far less on a GPU); on a
+  device that cannot keep up the rotation stops by itself (stage 66).
+- After leaving the Command Center once, that first page stays in memory (held by a MapLibre internal); it does not grow with more
+  visits (stage 66).
+- Existing installations keep their `countries.geojson`; the smaller file of stage 66 comes when the map files are built again.
 
 - Fixed 2026-10-12: the S3 sync used to skip dates that already had a Kafka folder. Now, once Kafka writes the next
   folder, the S3 copy of that date is fetched and replaces Kafka's files of the same services (services only Kafka has

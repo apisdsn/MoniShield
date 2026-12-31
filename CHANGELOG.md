@@ -6,6 +6,9 @@ Starting with this repo, every commit uses [Conventional Commits](https://www.co
 
 ## [Unreleased]
 
+### Changed
+- **Smoother UI** (stage 66): the Command Center map animation no longer redraws the map, the rotation and animations slow down or stop on a device that cannot keep up, filter clicks answer at once, pages load when first opened, `countries.geojson` is smaller and static files are cached. The design is unchanged.
+
 ### Added
 - **A calendar for the log date** (stage 65): the date in the header opens a calendar of the days that have logs (incomplete and empty days marked, line and request counts, a month view, Latest Logs) instead of the list the operating system drew; the upload card's date field uses the same calendar.
 - **Command Center map in 2D or 3D, with country flags, and the Path of a Request** (stage 64): a globe that turns slowly in the World view, flag labels and a tint per country, a country list, the layers a request ends in (attack, limit, denied, not found, server error, answered), source IPs and latest findings, and one layer / country filter in the address (`path` in `GET /api/v1/folders/{folder}/command-center`, new `GET /api/v1/folders/{folder}/request-path`, `countries.geojson` from the next ingest). Existing numbers are unchanged; the home page map stays as it was.
