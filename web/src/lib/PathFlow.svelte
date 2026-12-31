@@ -1,7 +1,8 @@
 <!-- Path of a Request (Stage 64): where the requests come from, the layer each one ends in, and the services that answer.
      The boxes are real buttons (a layer or a country filters the whole page); the lines between them are drawn on one canvas
-     behind them, redrawn on resize and theme change and animated only while on screen (static when paused or with reduced
-     motion). All numbers are sums of the `cells` of the server (pathFlow.js). MoniShield only reads logs: nothing here says a
+     behind them. The still lines are drawn once per layout, theme and filter into a buffer; a frame draws the buffer and the
+     moving marks, 30 times a second at most and only while on screen (static when paused, with reduced motion or on a device
+     that cannot keep up, frames.js). All numbers are sums of the `cells` of the server (pathFlow.js). MoniShield only reads logs: nothing here says a
      request was blocked or stopped. -->
 <script>
   import { onMount, tick } from 'svelte';
@@ -11,6 +12,7 @@
   import { load as loadPref, save as savePref } from '../store.js';
   import { LAYERS, FINDINGS, STRANDS, OTHER, matches, layerCounts, chips as chipsOf, services as servicesOf, strands, perLine } from '../pathFlow.js';
   import { rgba } from './mapFlow.js';
+  import { due, frameGuard, globeTurns } from './frames.js';
   import Flag from './Flag.svelte';
   import Icon from './Icon.svelte';
 
@@ -30,7 +32,14 @@
   const reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const pref = loadPref('path_anim', null);
   let playing = $state(!reduced && pref !== '0');
-  function toggle() { playing = !playing; savePref('path_anim', playing ? '1' : '0'); }
+  let slow = $state(false);   // stands still on a slow device: the button shows "play"
+  const moving = $derived(playing && !slow);
+  const guard = frameGuard({ windowMs: 4000, warmMs: 3000 });
+  function toggle() {
+    playing = !moving; savePref('path_anim', playing ? '1' : '0');
+    if (playing) guard.force();   // the user's own choice wins over the frame guard
+    slow = false;
+  }
 
   let box = $state(), canvas = $state(), width = $state(600);
   const narrow = $derived(width < 500);
@@ -42,17 +51,22 @@
     const u = 1 - s;
     return [u * u * u * p[0] + 3 * u * u * s * p[2] + 3 * u * s * s * p[4] + s * s * s * p[6], u * u * u * p[1] + 3 * u * u * s * p[3] + 3 * u * s * s * p[5] + s * s * s * p[7]];
   };
-  function draw() {
+  const still = typeof document !== 'undefined' ? document.createElement('canvas') : null;   // the lines that do not move
+  let marks = null;   // what moves: {w, h, ratio, accent, err, pieces: [{at(d), phase, length}], dots: [{ex, reach, yc, li, alpha}]}
+
+  /** Reads the boxes' places, draws the still lines into the buffer and notes where the moving marks go. */
+  function layout() {
+    marks = null;
     if (!canvas || !box || !canvas.clientWidth) return;
     const w = canvas.clientWidth, h = canvas.clientHeight, ratio = window.devicePixelRatio || 1;
-    if (canvas.width !== Math.round(w * ratio) || canvas.height !== Math.round(h * ratio)) { canvas.width = Math.round(w * ratio); canvas.height = Math.round(h * ratio); }
-    const g = canvas.getContext('2d');
+    for (const c of [canvas, still]) if (c.width !== Math.round(w * ratio) || c.height !== Math.round(h * ratio)) { c.width = Math.round(w * ratio); c.height = Math.round(h * ratio); }
+    const g = still.getContext('2d');
     g.setTransform(ratio, 0, 0, ratio, 0, 0);
     g.clearRect(0, 0, w, h);
     const tops = [...box.querySelectorAll('[data-chip]')], lays = [...box.querySelectorAll('[data-layer]')], svcs = [...box.querySelectorAll('[data-svc]')];
-    if (lays.length < LAYERS.length || !lines.length) return;
+    if (lays.length < LAYERS.length || !lines.length) return paint();
     const style = getComputedStyle(box), accent = style.getPropertyValue('--accent').trim(), err = style.getPropertyValue('--err').trim();
-    const strand = rgba(accent, 0.65), faint = rgba(accent, 0.14);
+    const strand = rgba(accent, 0.65), faint = rgba(accent, 0.14), pieces = [], dots = [];
     const first = lays[0], bx = first.offsetLeft, bw = first.offsetWidth, gap = Math.min(7, (bw - 40) / (STRANDS - 1)), x0 = bx + bw / 2 - (gap * (STRANDS - 1)) / 2;
     const answered = lays[LAYERS.length - 1], spread = (el, at, of) => el.offsetLeft + el.offsetWidth / 2 + (at - (of - 1) / 2) * Math.min(6, (el.offsetWidth - 16) / Math.max(1, of));
     lines.forEach((s, i) => {
@@ -72,12 +86,9 @@
       }
       if (reduced || !picked || i % 2) return;
       // a short bright piece that travels down the line
-      const l1 = y1 - cy + 20, l2 = end - y1, l3 = tail ? 110 : 0, length = l1 + l2 + l3, pos = (time * 95 + i * 131) % (length + 160);
-      if (pos >= length) return;
+      const l1 = y1 - cy + 20, l2 = end - y1, l3 = tail ? 110 : 0;
       const at = (d) => (d < l1 ? bez(curve, d / l1) : d < l1 + l2 ? [x, y1 + d - l1] : tail ? bez(tail, Math.min(1, (d - l1 - l2) / l3)) : [x, end]);
-      g.strokeStyle = accent; g.lineWidth = 2.6; g.beginPath();
-      for (let k = 0; k <= 4; k++) { const [px, py] = at(Math.max(0, pos - 16 + 4 * k)); if (k) g.lineTo(px, py); else g.moveTo(px, py); }
-      g.stroke();
+      pieces.push({ at, length: l1 + l2 + l3, phase: i * 131 });
     });
     // exits: lines from a finding layer to a mark whose height follows the layer's share of all findings
     const ex = bx + bw, reach = narrow ? 24 : 74;
@@ -92,24 +103,53 @@
         g.beginPath(); g.moveTo(ex, ya); g.bezierCurveTo(ex + reach * 0.5, ya, ex + reach * 0.5, yb, ex + reach, yb); g.stroke();
       }
       g.fillStyle = rgba(err, alpha); g.fillRect(ex + reach, yc - tall / 2, 3, tall);
-      const along = (time * 0.7 + li * 0.3) % 1.6;
-      if (on && !reduced && along < 1) { g.beginPath(); g.arc(ex + reach * along, yc, 2.6, 0, 7); g.fill(); }
+      if (on && !reduced) dots.push({ ex, reach, yc, li, alpha });
     });
+    marks = { ratio, accent, err, pieces, dots };
+    paint();
+  }
+  /** One picture: the buffer and the moving marks. */
+  function paint() {
+    if (!canvas || !canvas.width) return;
+    const g = canvas.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, canvas.width, canvas.height);
+    if (still.width && still.height) g.drawImage(still, 0, 0);
+    if (!marks || reduced) return;
+    g.setTransform(marks.ratio, 0, 0, marks.ratio, 0, 0);
+    g.strokeStyle = marks.accent; g.lineWidth = 2.6;
+    for (const p of marks.pieces) {
+      const pos = (time * 95 + p.phase) % (p.length + 160);
+      if (pos >= p.length) continue;
+      g.beginPath();
+      for (let k = 0; k <= 4; k++) { const [px, py] = p.at(Math.max(0, pos - 16 + 4 * k)); if (k) g.lineTo(px, py); else g.moveTo(px, py); }
+      g.stroke();
+    }
+    for (const d of marks.dots) {
+      const along = (time * 0.7 + d.li * 0.3) % 1.6;
+      if (along >= 1) continue;
+      g.fillStyle = rgba(marks.err, d.alpha); g.beginPath(); g.arc(d.ex + d.reach * along, d.yc, 2.6, 0, 7); g.fill();
+    }
   }
   function frame(now) {
     raf = 0;
-    if (!playing || !seen || document.hidden) return;
-    time += Math.min(0.05, (now - last) / 1000);
-    last = now;
-    draw();
+    if (!moving || !seen || document.hidden) return;
+    if (globeTurns()) guard.pause();
+    else if (guard.sample(now) && !guard.rate) { slow = true; return; }
+    if (due(now, last, guard.rate)) {
+      time += Math.min(0.1, (now - last) / 1000);
+      last = now;
+      paint();
+    }
     raf = requestAnimationFrame(frame);
   }
   function kick() {
-    if (raf || !playing || !seen || document.hidden) return;
+    if (raf || !moving || !seen || document.hidden) return;
     last = performance.now();
+    guard.pause();
     raf = requestAnimationFrame(frame);
   }
-  const redraw = () => tick().then(draw);
+  const redraw = () => tick().then(layout);
   onMount(() => {
     const ro = new ResizeObserver(() => { width = box.clientWidth; redraw(); });
     ro.observe(box);
@@ -122,14 +162,14 @@
     return () => { ro.disconnect(); io.disconnect(); document.removeEventListener('visibilitychange', visible); offTheme(); cancelAnimationFrame(raf); raf = 0; };
   });
   $effect(() => { void [lines, counts, layer, narrow, $lang]; redraw(); });
-  $effect(() => { if (playing) kick(); });
+  $effect(() => { if (moving) kick(); });
 </script>
 
 <section class="card path" class:narrow aria-labelledby="path-h">
   <header>
     <span class="ttl"><h2 id="path-h">{$t('path.title')}</h2><span class="muted">{$t('path.hint')}</span></span>
-    <button type="button" class="icon-btn" aria-label={$t(playing ? 'path.pause' : 'path.play')} title={$t(playing ? 'path.pause' : 'path.play')} disabled={reduced} onclick={toggle}>
-      <Icon name={playing ? 'pause' : 'play'} />
+    <button type="button" class="icon-btn" aria-label={$t(moving ? 'path.pause' : 'path.play')} title={$t(moving ? 'path.pause' : 'path.play')} disabled={reduced} onclick={toggle}>
+      <Icon name={moving ? 'pause' : 'play'} />
     </button>
   </header>
   <div class="heads">

@@ -844,6 +844,35 @@ const RUNS = [{ lang: 'id', source: '' }, { lang: 'id', source: 'kafka' }, { lan
       if (over > 0) throw new Error(`Command Center at ${width}px: ${over}px sideways scroll`);
     }
     await page.setViewportSize({ width: 1280, height: 900 });
+    // stage 66: the particles are on their own canvas, so with a still camera MapLibre draws nothing while the flow runs
+    await page.evaluate(() => scrollTo(0, 0));
+    await page.locator('.fm .map').scrollIntoViewIfNeeded();
+    const rot = page.locator('.mapwrap .rot');
+    if ((await rot.getAttribute('aria-pressed')) === 'true') await rot.click();
+    const flow = page.locator('.mapwrap button[aria-label*="flow animation"]');
+    if ((await flow.getAttribute('aria-pressed')) === 'true') await flow.click();
+    await flow.click();   // asked for by the user: it runs however slow the machine is
+    const still = () => page.evaluate(() => new Promise((done) => {
+      const box = document.querySelector('.fm .map'), map = box.__map, from = box.__flow.frames;
+      let renders = 0;
+      const count = () => renders++;
+      map.on('render', count);
+      setTimeout(() => { map.off('render', count); done({ renders, frames: box.__flow.frames - from }); }, 2000);
+    }));
+    let seen = await still();
+    for (let i = 0; i < 20 && (seen.renders || !seen.frames); i++) seen = await still();   // until the last tiles are in
+    if (seen.renders || !seen.frames) throw new Error(`still camera: ${seen.renders} map renders, ${seen.frames} flow frames in 2 s`);
+    // every page of the sidebar is loaded when opened, and leaving the map takes its canvases with it
+    const sidebar = await page.$$eval('#side a[href^="/"]', (as) => as.map((x) => x.getAttribute('href')));
+    for (const href of [...sidebar, sidebar.find((h) => h.startsWith('/command-center')), sidebar.find((h) => h.startsWith('/security'))]) {
+      await page.locator(`#side a[href="${href}"]`).first().click();
+      await page.waitForSelector('main#main[aria-busy="false"]', { timeout: 30000 });
+      await page.waitForTimeout(300);
+      if (await page.locator('main [role=alert].box').count()) throw new Error(`error card at ${href}`);
+    }
+    const left = await page.locator('canvas.flow, .maplibregl-canvas').count();
+    if (left) throw new Error(`${left} map canvases left after leaving the Command Center`);
+    console.log(`ok   flow on its own canvas (no map render with a still camera), ${sidebar.length} sidebar pages load, no map canvas left behind`);
     // the home page map stays flat, without flags and without the switch
     await page.goto(BASE + '/');
     await page.locator('#home-map').scrollIntoViewIfNeeded();

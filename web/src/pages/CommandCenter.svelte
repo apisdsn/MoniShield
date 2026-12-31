@@ -132,7 +132,7 @@
     await tick();
     await new Promise((r) => setTimeout(r, 1200));   // give the map time to finish redrawing
     // the map is printed as an image: a screen-sized WebGL canvas does not adapt to the paper width
-    try { snap = document.querySelector('main .mapwrap.tall canvas')?.toDataURL('image/png') || ''; } catch { snap = ''; }
+    try { snap = document.querySelector('main .mapwrap.tall')?.__snapshot?.() || ''; } catch { snap = ''; }
     await tick();
     // restore the view after the print dialog closes (afterprint; Firefox does not block in print()); 2-minute fallback
     let done = false;
