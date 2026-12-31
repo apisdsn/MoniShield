@@ -1,7 +1,7 @@
 <!-- Page header (DRD §2.1 U3, §8.2; redesign 2026-10-27, mockup "Overview: before & after"). Wide screen: one sticky
-     row: title + compact status line (left), then source switch, date picker (◀ date ▶, details in its tooltip), search,
+     row: title + compact status line (left), then source switch, log day picker (arrows and a calendar, details in its tooltip), search,
      Sync (admin), the language menu, the dark-theme icon button and the avatar menu holding reload and the account items (right). The date is shown once,
-     in the picker. ≤ 900 px: sticky bar [☰] [search] [sync] [language] [theme] [avatar] with a second row [S3 | Kafka] [◀ date ▶]; the title
+     in the picker. ≤ 900 px: sticky bar [☰] [search] [sync] [language] [theme] [avatar] with a second row [S3 | Kafka] [‹ date ›]; the title
      flows below it. DOM order = Tab order: tools first, title (h1, tabindex -1) after; visual placement set by the grid. -->
 <script>
   import Logo from './Logo.svelte';
@@ -98,7 +98,7 @@
     .tools { display: contents; }
     /* second row: source switch + date picker, full width, so neither covers the other */
     .where { order: 10; flex: 1 1 100%; }
-    .where :global(.fp) { flex: 1; min-width: 0; }
+    .where :global(.fpw) { flex: 1; min-width: 0; }
     .ttl { margin: 6px 0 12px; }
     h1 { font-size: 1.5rem; }
   }
@@ -108,6 +108,6 @@
     .where { flex-wrap: wrap; }
     .where > :global(.seg) { flex: 1 1 100%; }
     .where > :global(.seg button) { flex: 1; }
-    .where > :global(.fp) { flex: 1 1 100%; }
+    .where > :global(.fpw) { flex: 1 1 100%; }
   }
 </style>

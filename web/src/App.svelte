@@ -274,6 +274,7 @@
     const el = e.target;
     if (el.closest?.('input, select, textarea, [contenteditable="true"]')) return;
     const i = folders.findIndex((f) => f.folder === folder);
+    if ((e.key === '[' || e.key === ']') && document.querySelector('[data-calendar]')) return;   // off while a calendar is open
     if (e.key === '[' && i >= 0 && i < folders.length - 1 && $route.tab !== 'trends') { e.preventDefault(); setFolder(folders[i + 1].folder); }
     else if (e.key === ']' && i > 0 && $route.tab !== 'trends') { e.preventDefault(); setFolder(folders[i - 1].folder); }
     else if (e.key === '/') { const q = document.querySelector('main [data-filter]'); if (q) { e.preventDefault(); q.focus(); } }
