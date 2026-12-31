@@ -17,8 +17,8 @@ from monishield.domain import detect, services, timezone
 from monishield.infrastructure.derive import steps
 
 # Raise it when the derive SQL / steps change what the aggregates hold: ingest then derives every older folder once
-# (from the stored raw tables, no re-parse). 2 = the common formats (http_access, app_line) feed the pages (step 1c).
-DERIVE_VERSION = 2
+# (from the stored raw tables, no re-parse). 2 = the common formats (http_access, app_line) feed the pages (step 1c); 3 = path_layer (Stage 64).
+DERIVE_VERSION = 3
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 

@@ -1560,3 +1560,14 @@ The readers take the request ID from the configured field first (`formats.use_id
 Web: `AnalysisSettings.svelte`, `Containers.svelte`, the generic states of the four pages, `AnalysisInfo.svelte`, `StatusBars.svelte`. The browser smoke data has a Collector folder with a Caddy JSON
 access log and a JSON application log (yesterday's with request IDs, today's without) and the smoke test checks every page at 1440, 1280 and 390 px.
 
+## Stage 64 — Command Center: 2D/3D map with country flags, and the Path of a Request (done, 2026-12-31)
+
+Approved mockup "Command Center map and flow". Server: `infrastructure/queries/path.py` (exact country x layer x module cells in the Command Center answer,
+`/request-path` for the lists), derive step `layers` into `path_layer` (`DERIVE_VERSION` 3: older folders are derived again once, without a re-parse; until
+then the raw tables are read), `countries.geojson` in the map files. The flows table lists the pods of its rows only, which brought the page answer for
+1,000,000 requests in one folder under 300 ms (measured with synthetic rows: about 290 ms on 4 vCPU, of which about 140 ms are the new numbers).
+Web: MapLibre globe projection (no new library), `Flag`, `CountryList`, `PathFlow`, `FilterLists`, pure logic in `pathFlow.js`, flags from `flag-icons`
+(MIT) copied to `dist/flags`. Differences from the mockup: the arcs follow the surface of the globe (MapLibre lines cannot be lifted above it), the existing
+map controls (play/pause, full screen), clusters and attribution stay, place and IP labels of the map appear only zoomed in past the presets, and the map
+numbers moved from the module bar to the foot of the map card. Tests: `tests/test_path.py`, `tests/test_path_flow.mjs`, and the browser smoke test.
+

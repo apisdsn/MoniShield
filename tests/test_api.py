@@ -303,6 +303,23 @@ def test_ingest_through_the_api_and_the_dashboard_stays_open(client):
     assert 'ingest.start' in [x['action'] for x in client.get('/api/v1/admin/audit').json()['rows']]
 
 
+def test_ingest_status_is_consistent_when_an_ingest_ends_meanwhile(client, monkeypatch):
+    """The status never says "finished" for a run that its own last_run does not know yet: here the ingest ends while the stored run is read."""
+    ing = client.app.state.ingest
+    ing.wait(60)
+    stored = client.app.state.warehouse.last_run
+    before = dict(ing.state, running=True)
+    monkeypatch.setattr(ing, 'state', before)
+
+    def read_then_finish():
+        r = stored()
+        ing.state.update(running=False, last=dict(run_id=r['run_id'] + 1))
+        return r
+    monkeypatch.setattr(client.app.state.warehouse, 'last_run', read_then_finish)
+    st = ing.status()
+    assert st['running'] or st['last_run']['run_id'] >= st['last']['run_id']
+
+
 def test_duckdb_copy_for_dbgate(cfg, auth_url, monkeypatch):
     """S4_DUCKDB_SNAPSHOT (docker compose + DbGate): the copy is created at server start if missing, then refreshed after every
     ingest. Without that setting there is no copy at all."""

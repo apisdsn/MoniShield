@@ -70,6 +70,7 @@ In order of the requests. "Plan" = section of [`04-plan.md`](04-plan.md).
 | 45 | Code still had Indonesian (test data, comments) | Translated; `tests/test_language.py` guards it | CHANGELOG *Maintenance* |
 | 46 | Search texts and IPs visible in request URLs (network panel, server and CDN logs) | Those reads are POSTed with an encrypted body; IP and search text in page addresses after `#` | [`10-user-guide.md`](10-user-guide.md) *Encrypted API traffic* |
 | 47 | Home page and README up to date: four preview tabs including Servers, six feature cards, *Connect a Server in Two Commands*, updated How It Works and Privacy and Security, link preview with servers | `/`; `web/src/pages/Landing.svelte`, `web/src/lib/AppPreview.svelte`, `README.md` | plan stage 60 |
+| 48 | Command Center: 2D/3D map with country flags and the flow of a request, like the approved mockup | 2D | 3D switch, flag labels and country list, Path of a Request, layer / country filter, source IPs and latest findings | [`10-user-guide.md`](10-user-guide.md) *The Command Center map*; plan stage 64 (branch `feat/map-flow`, not yet merged) |
 
 Questions answered along the way, recorded so they are not asked again:
 

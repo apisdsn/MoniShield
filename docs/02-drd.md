@@ -797,6 +797,9 @@ under an expandable "Details". Failure messages use `role="alert"`.
 
 ## 7. Source IP → destination IP map (MapLibre)
 
+**Stage 64** (approved mockup, see [`04-plan.md`](04-plan.md)): the Command Center map also has a 2D | 3D switch (MapLibre globe projection),
+flag labels and a tint per country, a country list beside it and the *Path of a Request* below it; the public home page map is unchanged.
+
 ### 7.1 What is kept from the old map
 
 Same theme (sea `--card2`, land `--land`), accent ringed dots per location, an orange server dot

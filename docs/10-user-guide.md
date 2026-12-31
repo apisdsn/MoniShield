@@ -275,6 +275,24 @@ Restore, with the **server stopped** (DuckDB has one owner):
 The Command Center compares the numbers with the **average of the previous 7** complete folders (can be switched to
 "Previous folder"); if there are not yet 3 complete folders, it automatically uses the previous folder.
 
+### The Command Center map (2D and 3D) and the Path of a Request
+
+* **2D | 3D** above the map switches between the flat map and a globe (remembered per browser; 3D by default on the Command Center, 2D on a
+  service page). The globe turns slowly in the **World** view; **Stop Rotation** / **Start Rotation** controls it. It also stops while you drag
+  or point at a label, when a country is chosen, in the Indonesia view, in a hidden tab, and it does not start when the system asks for reduced motion.
+* The busiest countries carry a flag label and a tint by number of requests. The list beside the map (below it on a phone) has the eight busiest
+  countries, **Other Countries** and, when there are such requests, **Internal or Unlocated**, with count and share.
+* **Path of a Request**: each request is counted once, in the first layer that matches: **Attack Detection** (matched an OWASP CRS rule, or the
+  old attack categories with `S4_ATTACK_RULES=legacy`), **Request Limits** (429), **Access Denied** (401, 403), **Not Found** (other 4xx),
+  **Server Errors** (5xx), else **Answered**. MoniShield reads logs and does not block requests. One line of the drawing stands for about 1/36 of
+  the requests; every layer with a finding shows at least one.
+* **Filter**: choose a layer or a country (in the path, the list, or a map label). The map, the list, the path, **Source IPs** and **Latest
+  Findings** follow; the choice is in the page address (`?layer=&country=`), so it can be shared. **Clear Filter** removes it, and another date
+  or source starts without it. With **Other Countries** chosen the two lists cover all countries.
+* The flags are SVG files of [flag-icons](https://github.com/lipis/flag-icons) (MIT, licence in `/flags/LICENSE.txt`) and the country shapes are
+  Natural Earth; both are served by MoniShield itself. An existing installation gets the shapes (`countries.geojson`) at the next ingest; until then
+  the map has no tint. To change the download address use `S4_URL_COUNTRY_SHAPES`.
+
 ### Flow animation on the map
 
 Particles move from the source location to the server point (destination IP), with a ripple on arrival; the

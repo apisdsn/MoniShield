@@ -174,7 +174,27 @@ def jwt(con, folder):  # old:223-224; age buckets via rules.jwt_bucket()
     insert_rows(con, 'agg_jwt', [[folder, svc, b, n] for (svc, b), n in out.items()])
 
 
-STEPS = (attack, crs, accounts, incidents, correlation, business, jwt)
+def layer_sql(attack):
+    """SQL: the layer of one request (Command Center, Path of a Request), the first rule that matches. `attack` = SQL condition
+    of a request the attack rules flagged."""
+    return (f"CASE WHEN {attack} THEN 'attack' WHEN status = 429 THEN 'limit' WHEN status IN (401, 403) THEN 'denied' "
+            "WHEN status BETWEEN 400 AND 499 THEN 'missing' WHEN status BETWEEN 500 AND 599 THEN 'error' ELSE 'ok' END")
+
+
+# (table, upstream, flagged by the CRS rules, flagged by the old rules): the old rules only classify the ingress log
+LAYER_SOURCES = (('nginx_access', 'upstream', 'crs_rules IS NOT NULL', 'attack_cat IS NOT NULL'),
+                 ('http_access', 'coalesce(upstream, service)', 'crs_rules IS NOT NULL', 'false'))
+
+
+def layers(con, folder):
+    """path_layer: the requests of agg_flow (same two tables, same upstream) per source IP and layer. After crs()."""
+    parts = ' UNION ALL '.join(f'SELECT ip, {up} AS upstream, {layer_sql(crs_hit)} AS layer, {layer_sql(old_hit)} AS layer_old FROM {table} WHERE folder = $f'
+                               for table, up, crs_hit, old_hit in LAYER_SOURCES)
+    con.execute('DELETE FROM path_layer WHERE folder = $f', {'f': folder})
+    con.execute(f'INSERT INTO path_layer SELECT $f, ip, upstream, layer, layer_old, count(*) FROM ({parts}) GROUP BY ALL', {'f': folder})
+
+
+STEPS = (attack, crs, layers, accounts, incidents, correlation, business, jwt)
 
 
 def affected_by(con, changed):

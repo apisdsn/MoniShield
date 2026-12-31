@@ -169,6 +169,8 @@ def ip_owner(ip, db):
 # City location is matched OFFLINE from DB-IP City Lite (CC BY 4.0, attribution "IP Geolocation by DB-IP" required),
 # same as the IP owner: no user IP is sent out.
 LAND_URL = 'https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_land.geojson'  # public domain
+# Country shapes for the tint of the request origin map (public domain); 50m like the land file, so the coast matches
+COUNTRY_SHAPES_URL = 'https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_admin_0_countries.geojson'
 # Destination IP in the log = pod IP (private), so the destination point on the map = location of this server's public IP
 # (S4_SERVER_IP, site configuration). Without it the point is this place:
 SERVER_FALLBACK = ['Jakarta', 'Jakarta', 'ID', -6.2, 106.82]

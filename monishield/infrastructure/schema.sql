@@ -263,6 +263,10 @@ CREATE TABLE IF NOT EXISTS agg_uk_target (
 CREATE TABLE IF NOT EXISTS agg_flow (
     folder DATE, ip VARCHAR, upstream VARCHAR, pod VARCHAR, n BIGINT,
     PRIMARY KEY (folder, ip, upstream, pod));
+-- Stage 64 (Command Center path): requests per source IP, upstream and layer. `layer` follows the CRS matches, `layer_old` the old
+-- attack categories (S4_ATTACK_RULES=legacy); filled by derive/steps.layers.
+CREATE TABLE IF NOT EXISTS path_layer (
+    folder DATE, ip VARCHAR, upstream VARCHAR, layer VARCHAR, layer_old VARCHAR, n BIGINT);
 CREATE TABLE IF NOT EXISTS agg_pod (
     folder DATE, upstream VARCHAR, addr VARCHAR, attempts BIGINT, n5xx BIGINT,
     PRIMARY KEY (folder, upstream, addr));

@@ -8,7 +8,7 @@ import dataclasses, re
 
 
 from monishield.domain import log_formats, services as profile, timezone
-from monishield.infrastructure.queries.sql import ip_cell, reject
+from monishield.infrastructure.queries.sql import MOD, ip_cell, reject
 
 NG = 'nginx-ingress-controller'
 MAX_LIMIT, MAX_Q = 500, 200
@@ -33,6 +33,7 @@ class Table:
     ip_lists: tuple = ()       # columns holding IP lists
     per_service: bool = False  # requires the `service` parameter
     fix: object = None         # row shape adjustment
+    extra: tuple = None        # (column, SQL reading the CTE `page`, key columns): a column too costly to build for every row
 
 
 def _flow(r):
@@ -58,11 +59,14 @@ TABLES = {
     'messages': Table("""SELECT service, level, msg_key, n, sample_raw AS sample FROM agg_message
                          WHERE folder = $f AND (CAST($s AS VARCHAR) IS NULL OR service = $s)""", 40, 'n DESC, service, msg_key',
                       ('service', 'msg_key'), ('service', 'level', 'msg_key', 'n')),
-    'flows': Table("""SELECT ip AS src, upstream, regexp_replace(upstream, '-\\d+$', '') AS module, sum(n) AS requests,
-                             list(struct_pack(pod := pod, n := n) ORDER BY n DESC, pod)[:3] AS pods
-                      FROM agg_flow WHERE folder = $f AND (CAST($m AS VARCHAR) IS NULL OR regexp_replace(upstream, '-\\d+$', '') = $m)
+    # the top 3 pods are listed for the rows of the page only (`extra`): listing them for every pair was most of the page's time
+    'flows': Table(f"""SELECT ip AS src, upstream, {MOD} AS module, sum(n) AS requests
+                      FROM agg_flow WHERE folder = $f AND (CAST($m AS VARCHAR) IS NULL OR {MOD} = $m)
                       GROUP BY ip, upstream""", 100, 'requests DESC, src, upstream', ('src', 'module', '_city', '_region', '_country'),
-                   ('src', 'module', 'requests'), ip='src', fix=_flow),
+                   ('src', 'module', 'requests'), ip='src', fix=_flow,
+                   extra=('pods', """SELECT f.ip AS src, f.upstream, list(struct_pack(pod := f.pod, n := f.n) ORDER BY f.n DESC, f.pod)[:3] AS pods
+                                     FROM agg_flow f JOIN page p ON p.src = f.ip AND p.upstream = f.upstream WHERE f.folder = $f GROUP BY f.ip, f.upstream""",
+                          ('src', 'upstream'))),
     'attack-urls': Table(f"""SELECT category, {SEV_SQL} AS severity, method_path, hits, ip_count, top_ip, status_counts, sizes, upstreams, ua_first AS ua,
                                     {T.format('first_wib')} AS first, {T.format('last_wib')} AS last
                              FROM agg_attack_url WHERE folder = $f""", 300, 'severity DESC, hits DESC, category, method_path',
@@ -153,7 +157,13 @@ def page(cur, name, folder, service=None, module=None, q='', sort=None, dir='des
     order = (f'"{sort}" {"ASC" if dir == "asc" else "DESC"} NULLS LAST, ' if sort else '') + t.order
     run = lambda sql: cur.execute(sql, {k: v for k, v in dict(f=folder, s=service, m=module, q=q.lower(), sl=profile.current().events, tz=timezone.current().minutes).items() if re.search(rf'\${k}\b', sql)})
     total, matched = run(f'{head}SELECT count(*), count(*) FILTER (WHERE {cond}) FROM u').fetchone()
-    res = run(f'{head}SELECT * FROM u WHERE {cond} ORDER BY {order} LIMIT {int(limit)} OFFSET {int(offset)}')
+    rows_sql = f'SELECT * FROM u WHERE {cond} ORDER BY {order} LIMIT {int(limit)} OFFSET {int(offset)}'
+    if t.extra:
+        column, sql, keys = t.extra
+        rows_sql = f'{head.rstrip()}, page AS ({rows_sql}), x AS ({sql}) SELECT page.*, x.{column} FROM page JOIN x USING ({", ".join(keys)}) ORDER BY {order}'
+        res = run(rows_sql)
+    else:
+        res = run(head + rows_sql)
     names = [d[0] for d in res.description]
     rows = [dict(zip(names, r)) for r in res.fetchall()]
     for r in rows:
