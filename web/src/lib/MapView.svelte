@@ -235,9 +235,10 @@
     }
     place_pins();
   }
+  // on the camera's side of the globe: the horizon of a perspective view is where cos(angle from the centre) = R / (R + d)
   const inFront = (lon, lat) => {
-    const c = map.getCenter();
-    return Math.sin(c.lat * RAD) * Math.sin(lat * RAD) + Math.cos(c.lat * RAD) * Math.cos(lat * RAD) * Math.cos((lon - c.lng) * RAD) > 0.15;
+    const c = map.getCenter(), R = globeRadius();
+    return Math.sin(c.lat * RAD) * Math.sin(lat * RAD) + Math.cos(c.lat * RAD) * Math.cos(lat * RAD) * Math.cos((lon - c.lng) * RAD) > R / (R + camera()) + 0.03;
   };
   function place_pins() {
     if (!map || !pins.size) return;
@@ -264,10 +265,11 @@
   // radius R (512·2^zoom / 2π·cos(latitude) pixels) shows with the radius d·R/√(d² + 2dR).
   const camera = () => 1.5 * box.clientHeight;
   const seenRadius = (R, d) => (d * R) / Math.sqrt(d * d + 2 * d * R);
+  const globeRadius = () => (512 * 2 ** map.getZoom()) / (2 * Math.PI * Math.cos(map.getCenter().lat * RAD));
   /** The outline of the globe (the map has no edge of its own). */
   function outline() {
     if (!map || !globe) return (ring = null);
-    const r = seenRadius((512 * 2 ** map.getZoom()) / (2 * Math.PI * Math.cos(map.getCenter().lat * RAD)), camera());
+    const r = seenRadius(globeRadius(), camera());
     ring = r < Math.hypot(box.clientWidth, box.clientHeight) ? r : null;
   }
 
@@ -504,7 +506,7 @@
         <b>{$t('map.server')}</b>{#if server.ip} <code>{server.ip}</code>{/if}<div class="muted">{[server.city, $countryName(server.cc)].filter(Boolean).join(', ')}</div>
       {:else if tip.kind === 'points'}
         <b>{place(tip.p, $lang)}</b>
-        <div>{plain ? $t('map.tip_req', { n: num(tip.p.requests, $lang) }) : $t('map.tip_line', { ips: num(tip.p.ips, $lang), n: num(tip.p.requests, $lang) })}</div>
+        <div>{plain ? $t(tip.p.requests === 1 ? 'map.tip_req_one' : 'map.tip_req', { n: num(tip.p.requests, $lang) }) : $t('map.tip_line', { ips: num(tip.p.ips, $lang), n: num(tip.p.requests, $lang) })}</div>
         {#each countsOnly ? [] : mods(tip.p) as [m, n], i}<div class="mod"><span class="sys">{i === 0 ? '→ ' : '  '}{m}</span> ({num(n, $lang)})</div>{/each}
         {#if onpick}<button type="button" class="btn accent sm" onclick={() => { onpick(tip.p.city || tip.p.region || $countryName(tip.p.cc)); tip = null; }}>{$t('map.see_table')}</button>{/if}
       {:else}

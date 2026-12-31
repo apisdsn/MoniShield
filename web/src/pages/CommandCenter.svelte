@@ -177,7 +177,7 @@
     </div>
 
     {#snippet attention()}
-      {#if snap}<figure class="snap"><img src={snap} alt={$t('map.title')} /><figcaption>{$t('map.title')} · {$t('map.lg.sentence', { abroad: num(m.abroad_requests, $lang), unloc: num(m.unlocated_requests, $lang) })} · {$t('map.attr_pre')} MaxMind · GeoNames · Natural Earth</figcaption><dl class="mapstats">{#each STATS as [key, lbl]}<div><dt>{$t(`map.kpi.${lbl}`)}</dt><dd>{num(m.kpi[key], $lang)}</dd></div>{/each}</dl></figure>{/if}
+      {#if snap}<figure class="snap"><img src={snap} alt={$t('map.title')} /><figcaption>{$t('map.title')} · {$t(m.abroad_requests === 1 ? 'map.lg.abroad_one' : 'map.lg.abroad_many', { n: num(m.abroad_requests, $lang) })} · {$t(m.unlocated_requests === 1 ? 'map.lg.unloc_one' : 'map.lg.unloc_many', { n: num(m.unlocated_requests, $lang) })} · {$t('map.attr_pre')} MaxMind · GeoNames · Natural Earth</figcaption><dl class="mapstats">{#each STATS as [key, lbl]}<div><dt>{$t(`map.kpi.${lbl}`)}</dt><dd>{num(m.kpi[key], $lang)}</dd></div>{/each}</dl></figure>{/if}
       {#if items.length}
         <Alert title={$t('cc.attention')} {items} />
       {:else}

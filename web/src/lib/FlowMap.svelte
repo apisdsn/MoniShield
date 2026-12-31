@@ -83,7 +83,7 @@
     <span><i class="dot srv"></i>{$t('map.lg.srv')}</span>
     <span><i class="dot cl"></i>{$t('map.lg.cluster')}</span>
     <span><i class="flow" aria-hidden="true"></i>{$t('map.lg.flow')}</span>
-    <span class="muted">{$t('map.lg.sentence', { abroad: num(abroad, $lang), unloc: num(unlocated, $lang) })}</span>
+    <span class="muted">{$t(abroad === 1 ? 'map.lg.abroad_one' : 'map.lg.abroad_many', { n: num(abroad, $lang) })} · {$t(unlocated === 1 ? 'map.lg.unloc_one' : 'map.lg.unloc_many', { n: num(unlocated, $lang) })}</span>
   </div>
   {#if stats}<div class="stats">{@render stats()}</div>{/if}
 </section>
