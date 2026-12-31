@@ -29,6 +29,8 @@ export function place(node, options) {
     node.style.maxHeight = `${Math.max(200, room / z - EDGE)}px`;
   };
   run();
+  // a popover in the page (not in the sticky header) may reach below the window: bring it into view once
+  if (!options.fit) node.scrollIntoView({ block: 'nearest' });
   window.addEventListener('resize', run);
   return { destroy: () => window.removeEventListener('resize', run) };
 }

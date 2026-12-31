@@ -1571,3 +1571,10 @@ Web: MapLibre globe projection (no new library), `Flag`, `CountryList`, `PathFlo
 map controls (play/pause, full screen), clusters and attribution stay, place and IP labels of the map appear only zoomed in past the presets, and the map
 numbers moved from the module bar to the foot of the map card. Tests: `tests/test_path.py`, `tests/test_path_flow.mjs`, and the browser smoke test.
 
+## Stage 65 — Calendar for the log date in the header (done, 2026-12-31)
+
+Approved mockup "Log date picker". `lib/Calendar.svelte` (days, months, summary and footer of the caller) is used by `FolderPicker.svelte` (header) and
+`DatePicker.svelte` (upload card); pure logic in `calendar.js`, placement inside the window in `lib/popover.js`. Web only: the days come from the folder list
+of `GET /api/v1/meta`. A day is marked incomplete when its folder has corrupt files, empty when it has no lines and none are corrupt. Tests:
+`tests/test_calendar.mjs` and the browser smoke test.
+

@@ -35,14 +35,14 @@
   const go = (d) => onchange(folderOfDay(d));
   function pick(d) { close(); if (d !== chosen) go(d); }
 
-  const state = (d) => dayState(index.byDay.get(d), d === index.last);
+  const stateOf = (d) => dayState(index.byDay.get(d), d === index.last);
   const lines = (n) => $t(n === 1 ? 'cal.lines_one' : 'cal.lines', { n: num(n, $lang) });
   const requests = (n) => $t(n === 1 ? 'cal.requests_one' : 'cal.requests', { n: num(n, $lang) });
   const corrupt = (n) => $t(n === 1 ? 'cal.corrupt_one' : 'cal.corrupt', { n: num(n, $lang) });
   function day(d) {
     const f = index.byDay.get(d), date = dLabel(d, $lang);
     if (!f) return { off: true, label: `${date}, ${$t('cal.aria_none')}` };
-    const s = state(d);
+    const s = stateOf(d);
     const parts = [date, s === 'empty' ? $t('cal.aria_empty') : lines(f.lines)];
     if (s === 'incomplete') parts.push($t('cal.aria_incomplete'), corrupt(f.files_corrupt));
     return { off: false, mark: s === 'incomplete' || s === 'empty' ? s : null, label: parts.join(', ') };
@@ -83,7 +83,7 @@
       {#snippet summary()}
         <div class="sum">
           {#if folder}
-            {@const s = state(shown)}
+            {@const s = stateOf(shown)}
             <span class="l1"><b>{dLabel(shown, $lang)}</b><span class="pill {s}">{$t(`cal.state.${s}`)}</span></span>
             <!-- one line: a part that does not fit wraps below it and is hidden -->
             <span class="l2">
@@ -122,7 +122,7 @@
   .date :global(svg) { color: var(--accent-text); }
   .val { min-width: 94px; text-align: center; }
   button:hover:not(:disabled) { background: var(--ctl-hover); }
-  .open .date { background: var(--seg-on); }
+  .open .date, .open .date:hover:not(:disabled) { background: var(--seg-on); }
   button:disabled { cursor: not-allowed; color: var(--off); }
   .dis .date, .dis .date :global(svg) { color: var(--muted); }
   /* focus: one ring around the whole pill, the same as on the other header controls */
