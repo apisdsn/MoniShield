@@ -844,6 +844,24 @@ const RUNS = [{ lang: 'id', source: '' }, { lang: 'id', source: 'kafka' }, { lan
       if (over > 0) throw new Error(`Command Center at ${width}px: ${over}px sideways scroll`);
     }
     await page.setViewportSize({ width: 1280, height: 900 });
+    // a system that asks for reduced motion: the path stands still at first, but its button works (as on the map)
+    await page.evaluate(() => localStorage.removeItem('path_anim'));
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.reload();
+    const play = page.locator('.path header .icon-btn');
+    await play.waitFor();
+    await play.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(500);
+    const picture = () => page.evaluate(() => document.querySelector('.path .draw canvas').toDataURL());
+    const moves = async () => { const was = await picture(); await page.waitForTimeout(700); return (await picture()) !== was; };
+    if (await moves()) throw new Error('reduced motion: the path animation starts by itself');
+    if (await play.isDisabled()) throw new Error('reduced motion: the play button of the path is disabled');
+    await play.click();
+    if (!(await moves())) throw new Error('reduced motion: the path stands still after a click on play');
+    await page.emulateMedia({ reducedMotion: null });
+    await page.evaluate(() => localStorage.removeItem('path_anim'));
+    await page.reload();
+    await page.waitForSelector('.fm canvas', { timeout: 20000 });
     // stage 66: the particles are on their own canvas, so with a still camera MapLibre draws nothing while the flow runs
     await page.evaluate(() => scrollTo(0, 0));
     await page.locator('.fm .map').scrollIntoViewIfNeeded();
