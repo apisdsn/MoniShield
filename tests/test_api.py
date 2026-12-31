@@ -796,3 +796,18 @@ def test_old_api_paths_are_gone_and_app_paths_serve_the_web_app(client):
             assert r.status_code == 200 and r.headers['content-type'].startswith('text/html') and '<div id="app"' in r.text, page
         assert client.get('/assets/not-there.js').status_code == 404 and client.get('/api/v1/not-there', headers=X).status_code == 404
         assert client.get('/etc/passwd').status_code == 404 and client.get('/peta').status_code == 404   # not app pages
+
+
+def test_static_files_may_be_kept_by_the_browser(client, cfg):
+    """Stage 66: hashed assets for good, map files and the other files for a day, the page itself asked again every time."""
+    with open(os.path.join(cfg.data_dir, 'map', 'cache-check.json'), 'w') as fh: fh.write('{}')
+    assert client.get('/map/cache-check.json').headers['cache-control'] == 'public, max-age=86400, must-revalidate'
+    assert 'cache-control' not in client.get('/map/not-there.json').headers
+    dist = os.path.join(config.V2_DIR, 'web', 'dist')
+    if not os.path.isdir(dist): pytest.skip('web app not built')
+    asset = next(f for f in os.listdir(os.path.join(dist, 'assets')) if f.endswith('.js'))
+    assert client.get(f'/assets/{asset}').headers['cache-control'] == 'public, max-age=31536000, immutable'
+    assert client.get('/favicon.svg').headers['cache-control'] == 'public, max-age=86400, must-revalidate'
+    for page in ('/', '/index.html', '/security'):
+        assert client.get(page).headers['cache-control'] == 'no-cache', page
+    assert 'cache-control' not in client.get('/assets/not-there.js').headers

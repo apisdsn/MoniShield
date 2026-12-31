@@ -225,3 +225,12 @@ def test_credentials_do_not_leak(ready):
     refdata.fill_ip_info(ready, con, log=message.append)
     fill = ' '.join(message) + json.dumps(ready.public()) + str(con.execute('SELECT * FROM ip_info').fetchall())
     assert ready.maxmind_license_key not in fill and ready.maxmind_account_id not in fill
+
+
+def test_country_shapes_are_simplified():
+    """Stage 66: points that do not show are dropped, a ring stays a ring."""
+    ring = [[0, 0], [1, 0.004], [2, 0], [2, 2], [0, 2], [0, 0]]
+    tiny = [[0, 0], [0.004, 0], [0.004, 0.004], [0, 0.004], [0, 0]]
+    out = refdata.country_shapes(dict(features=[dict(properties={'ISO_A2_EH': 'ID'}, geometry=dict(type='MultiPolygon', coordinates=[[ring], [tiny]]))]))
+    assert out[0]['geometry']['coordinates'][0][0] == [[0, 0], [2, 0], [2, 2], [0, 2], [0, 0]]
+    assert len(out[0]['geometry']['coordinates'][1][0]) >= 4

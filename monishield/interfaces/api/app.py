@@ -28,12 +28,33 @@ ROUTERS = (meta.router, meta.operational, session.router, payload.router, users.
 
 
 
-class SpaFiles(StaticFiles):
+# files of the web app and the map: the built assets carry a hash of their content in the name, the others may change with a
+# release or an ingest and are asked for again after a day
+IMMUTABLE = 'public, max-age=31536000, immutable'
+A_DAY = 'public, max-age=86400, must-revalidate'
+
+
+class CachedFiles(StaticFiles):
+    """Static files that the browser may keep (stage 66). `cache(path)` -> the Cache-Control of a file."""
+    def cache(self, path): return A_DAY
+
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        if response.status_code in (200, 206, 304): response.headers.setdefault('Cache-Control', self.cache(path))
+        return response
+
+
+class SpaFiles(CachedFiles):
     """The built web app. App addresses are plain paths (/security?folder=…, owner request 2026-10-12): a path whose
     first segment is an app page (web/src/state.js) gets index.html and the app reads the path; anything else that is
     not a file stays 404."""
     PAGES = {'overview', 'command-center', 'trends', 'security', 'root-causes', 'availability', 'pods', 'business', 'tracing', 'raw-logs', 'servers',
              'services', 'ips', 'collectors', 'admin', 'password', 'email', 'login'}
+
+    def cache(self, path):
+        first = path.replace(os.sep, '/').split('/', 1)[0]
+        if first == 'assets': return IMMUTABLE
+        return 'no-cache' if first in ('index.html', '.') else A_DAY
 
     async def get_response(self, path, scope):
         if (path == 'api' or path.startswith('api/')) and scope['method'] not in ('GET', 'HEAD'):
@@ -43,7 +64,7 @@ class SpaFiles(StaticFiles):
         try: return await super().get_response(path, scope)
         except StarletteHTTPException as e:
             if e.status_code != 404 or path.split('/', 1)[0] not in self.PAGES: raise
-            return await super().get_response('index.html', scope)
+            return await super().get_response('index.html', scope)   # the page at an app address: 'no-cache' like index.html
 
 def _deps(dependant):
     for d in dependant.dependencies:
@@ -223,7 +244,7 @@ def create_app(cfg=None, env_path=None):
 
     # Static files: map (built by ingest) and the built web app. No log data; data only goes through /api.
     os.makedirs(os.path.join(cfg.data_dir, 'map'), exist_ok=True)
-    app.mount('/map', StaticFiles(directory=os.path.join(cfg.data_dir, 'map')), name='map')
+    app.mount('/map', CachedFiles(directory=os.path.join(cfg.data_dir, 'map')), name='map')
     dist = os.path.join(config.V2_DIR, 'web', 'dist')
     if os.path.isdir(dist):
         @app.get('/', include_in_schema=False)

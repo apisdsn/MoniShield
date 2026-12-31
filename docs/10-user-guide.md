@@ -29,10 +29,26 @@ the sync the dashboard switches to the newest folder. Only new or changed files 
 
 Every folder holds exactly one day of logs, from 00:00 to 24:00 WIB, for S3 exports and for Kafka alike. The folder is
 named after the day *after* (the export day), so the folder `2026-10-21` holds the logs of 20 Oct. The dashboard shows
-only the day the logs cover (`20 Oct 2026`; hover the picker for the log period and update time): in the folder picker,
+only the day the logs cover (`20 Oct 2026`; hover the date button for the log period and update time): in the date picker,
 the page title, Trends, the IP profile, Command Center, sync and upload messages and notifications. Today's live Kafka
 day is therefore listed as today. Folder names stay as they are in web addresses (`?folder=2026-10-21`), the API, on
 disk and in the `monishield sync` output. The exact time range of the data is under the page title.
+
+### Choosing a date
+
+The pill in the page header shows the chosen log day, with an arrow on each side for the previous and next day that has
+logs (shortcuts `[` and `]`). The date button opens a calendar:
+
+- Days with logs can be chosen; days without logs are greyed out. An amber dot marks an incomplete day (a fifth of its
+  log files or more are corrupt, or corrupt files leave fewer than 1,000 lines), a hollow ring an empty one (log files without lines).
+- Below the days: the date, its state (Latest, Complete, Incomplete or Empty), the number of log lines and requests of the
+  day under the pointer or the keyboard focus, else of the chosen day.
+- The month name opens the months of a year, each with its number of days with logs.
+- **Latest Logs** goes back to the newest day. `Esc` or a click outside closes the calendar.
+- Keyboard: arrows move by a day or a week, `PageUp`/`PageDown` by a month, `Home`/`End` to the start or end of the week,
+  `Enter` chooses.
+
+The date field of the upload card opens the same calendar, where any date up to today can be chosen.
 
 ### Data sources: S3, Kafka and collector
 

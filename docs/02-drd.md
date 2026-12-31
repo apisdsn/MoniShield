@@ -527,7 +527,7 @@ One component for the IP Map tab and the service page; specification in §7.
 
 | Control | Form | Note |
 |---|---|---|
-| Folder picker | pill `select`, accent text | §6.1 |
+| Folder picker | pill: arrows, date button, calendar | §6.1 |
 | Module picker | pill `select` | §6.2 |
 | Language, theme, map preset | pill button group (segmented) | `role="radiogroup"`, left/right arrows move |
 | Filter | pill input with a magnifying-glass icon | §4.3 |
@@ -668,14 +668,15 @@ navigation (10.4 / 7.7), `--err` and `--warn` as text in both themes (≥ 4.7), 
 
 ### 6.1 Folder picker
 
-- Contents: all folders, newest on top. Label: `Log folder 6 Oct 2026`; in the open list a small
-  `log 5 Oct` caption is added, and an `empty` / `corrupt` mark when that folder has practically no data (B05, B06).
-- Default: the latest folder. **ASSUMPTION D1**: it stays the browser's native `select`, not a calendar; enough for dozens of
-  folders and accessible for free. Once there are hundreds of folders, options are grouped by month (`optgroup`).
+- Contents: all folders, shown as the day their logs cover.
+- Default: the latest folder. The picker is one 44 px pill (previous arrow, date button, next arrow) and a calendar of the
+  days that have logs (stage 65; it replaces the native `select` of **D1**, which grew by a line a day and was drawn by the
+  operating system). Days without logs cannot be chosen; incomplete and empty days are marked and named in the summary
+  below the days; a month grid per year shows the number of days with logs.
 - Changing folder: the tab stays; the content changes; the scroll position goes back to the top; the "Services" list in the sidebar and
   the badges adjust; the address is updated. Table filters are cleared; the module choice is kept if that module
   exists in the new folder.
-- ◀ ▶ arrows next to the picker for the previous/next folder (U14); useful when comparing consecutive
+- Arrows next to the date for the previous/next day with logs (U14); useful when comparing consecutive
   days. Shortcuts `[` and `]`.
 - On the Trends tab: disabled (§3.3).
 
@@ -1104,7 +1105,7 @@ card; table column contents; initial top-N display limits; automatic finding tex
 
 | # | ASSUMPTION | If wrong |
 |--:|---|---|
-| D1 | The folder picker stays a `select` (grouped by month when there are many), not a calendar | Replace the component; other pages are unaffected |
+| D1 | ~~The folder picker stays a `select`~~ Replaced by a calendar in stage 65 | — |
 | D2 | Dark default theme, not following the system preference | One line of logic |
 | D3 | "–" replaces 0 when the log is missing | Revert to 0 |
 | D4 | Base map = self-served Natural Earth GeoJSON (no tiles) | Option B in §7.2; the map component stays the same |
