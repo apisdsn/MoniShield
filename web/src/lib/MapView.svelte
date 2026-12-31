@@ -18,6 +18,11 @@
   let labelsP = null;   // labels.json is shared by all maps on the page
   const loadLabels = () => (labelsP ||= fetch('/map/labels.json').then((r) => (r.ok ? r.json() : { c: [], p: [], k: [] })).catch(() => ({ c: [], p: [], k: [] })));
   export const PRESETS = { id: [[94, -12], [142, 8]], world: [[-168, -60], [168, 80]] };
+  // MapLibre, loaded once for all maps. Here and not in the component: the listeners that wait for its stylesheet live as
+  // long as the page and would keep the first map that asked for it in memory.
+  let libP = null;
+  const loadLibrary = () => (libP ||= Promise.all([import('maplibre-gl'), import('maplibre-gl/dist/maplibre-gl.css'),
+    import('maplibre-gl/dist/maplibre-gl-worker.mjs?url')]).catch((e) => { libP = null; throw e; }));
   // country shapes for the tint; a failed download is tried again on the next map (the file appears after an ingest)
   let shapesP = null;
   const loadShapes = () => (shapesP ||= fetch('/map/countries.geojson').then((r) => (r.ok ? r.json() : Promise.reject(r.status))).catch(() => {
@@ -344,8 +349,7 @@
     (async () => {
       try {
         // MapLibre 6 runs its worker from a separate file: Vite copies it as an asset (?url) and MapLibre is told where it is
-        const [mod, L, , worker] = await Promise.all([import('maplibre-gl'), loadLabels(), import('maplibre-gl/dist/maplibre-gl.css'),
-          import('maplibre-gl/dist/maplibre-gl-worker.mjs?url')]);
+        const [[mod, , worker], L] = await Promise.all([loadLibrary(), loadLabels()]);
         if (!alive) return;
         ml = mod.default ?? mod;   // MapLibre 6 has named exports only (5.x: a default export)
         ml.setWorkerUrl?.(worker.default);
@@ -409,6 +413,7 @@
       cancelAnimationFrame(pending); clearTimeout(pending);
       for (const p of pins.values()) p.marker.remove();
       pins.clear(); anim?.destroy(); anim = null; map?.remove(); map = null;
+      delete box.__map; delete box.__flow; delete wrap.__snapshot;
     };
   });
 
