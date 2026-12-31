@@ -78,7 +78,9 @@ test('index of log days: 800 folders over three years, with gaps', () => {
 test('states of a day', () => {
   assert.equal(dayState({ lines: 10, files_corrupt: 0 }, false), 'complete');
   assert.equal(dayState({ lines: 10, files_corrupt: 0 }, true), 'latest');
-  assert.equal(dayState({ lines: 10, files_corrupt: 2 }, true), 'incomplete');
+  assert.equal(dayState({ lines: 10, files: 18, files_corrupt: 2 }, true), 'incomplete');
+  assert.equal(dayState({ lines: 312480, files: 18, files_corrupt: 3 }, false), 'complete');     // a few corrupt files are normal in a full folder
+  assert.equal(dayState({ lines: 312480, files: 18, files_corrupt: 4 }, false), 'incomplete');
   assert.equal(dayState({ lines: 0, files_corrupt: 2 }, false), 'incomplete');
   assert.equal(dayState({ lines: 0, files_corrupt: 0 }, true), 'empty');
 });

@@ -39,8 +39,8 @@ disk and in the `monishield sync` output. The exact time range of the data is un
 The pill in the page header shows the chosen log day, with an arrow on each side for the previous and next day that has
 logs (shortcuts `[` and `]`). The date button opens a calendar:
 
-- Days with logs can be chosen; days without logs are greyed out. An amber dot marks an incomplete day (corrupt log
-  files), a hollow ring an empty one (log files without lines).
+- Days with logs can be chosen; days without logs are greyed out. An amber dot marks an incomplete day (a fifth of its
+  log files or more are corrupt, or corrupt files leave fewer than 1,000 lines), a hollow ring an empty one (log files without lines).
 - Below the days: the date, its state (Latest, Complete, Incomplete or Empty), the number of log lines and requests of the
   day under the pointer or the keyboard focus, else of the chosen day.
 - The month name opens the months of a year, each with its number of days with logs.

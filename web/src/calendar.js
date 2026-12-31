@@ -1,7 +1,7 @@
 // Pure logic of the calendar (lib/Calendar.svelte): month matrix (Monday first), moving by day and month, and the index of the
 // log days of a folder list (stage 65). Days are 'YYYY-MM-DD', months 'YYYY-MM'; all arithmetic is in UTC, so no time zone applies.
 // Tested in tests/test_calendar.mjs.
-import { logDay } from './format.js';
+import { logDay, SPARSE_LINES } from './format.js';
 
 const iso = (d) => d.toISOString().slice(0, 10);
 const parse = (s) => new Date(`${s}T00:00:00Z`);
@@ -59,9 +59,14 @@ export function stepDay(index, day, dir) {
   return (dir < 0 ? days[lo - 1] : days[days[lo] === day ? lo + 1 : lo]) ?? null;
 }
 
-/** What a folder's day is: 'incomplete' (corrupt files) | 'empty' (no lines, nothing corrupt) | 'latest' | 'complete'. */
+/** Share of corrupt files from which a day counts as incomplete: full folders often have 1-3 files with corrupt lines (SPARSE_LINES). */
+export const CORRUPT_SHARE = 0.2;
+
+/** What a folder's day is: 'incomplete' (corrupt files and hardly any lines, or many corrupt files) | 'empty' (no lines, nothing corrupt) |
+ *  'latest' | 'complete'. */
 export function dayState(folder, latest) {
-  if (folder.files_corrupt > 0) return 'incomplete';
+  const { lines = 0, files = 0, files_corrupt: corrupt = 0 } = folder;
+  if (corrupt > 0 && (lines < SPARSE_LINES || corrupt >= CORRUPT_SHARE * files)) return 'incomplete';
   if (!folder.lines) return 'empty';
   return latest ? 'latest' : 'complete';
 }
