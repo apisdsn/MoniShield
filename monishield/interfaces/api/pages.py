@@ -1,5 +1,6 @@
 """Page routers (TRD §5.3–§5.4): one read endpoint per page. The router only checks role and parameters,
 then calls the read-side query in monishield/infrastructure/queries/<page>.py, which returns plain data.
+The pages that read only the database and the settings keep their answer until one of them changes (`kept`, answers.py).
 
 Reads whose parameters can hold personal data (a search text, an IP, an email, a request ID, a file name) also have a POST
 form with the parameters in the JSON body (owner request 2026-10-30): the web UI uses only that form, so its body is
@@ -28,6 +29,17 @@ def _params(body):
     return {k: ('true' if v is True else 'false' if v is False else str(v)) for k, v in body.items() if v is not None}
 
 
+def kept(request: Request, response: Response):
+    """-> answer(key, compute): the JSON answer of a page, kept until the data or the settings change (answers.py). `key` = the route
+    and ONLY what it reads of the request (the source is added here); nothing that depends on the user or the time. The headers
+    the dependencies set on `response` (ETag) are sent too: FastAPI drops them when the endpoint returns a Response."""
+    def answer(key, compute):
+        out = Response(request.app.state.answers.get(source_ctx(request), key, compute), media_type='application/json')
+        out.headers.raw.extend(response.headers.raw)
+        return out
+    return answer
+
+
 def _file(r):
     """A query result that is a download file -> attachment response; otherwise plain JSON."""
     if 'file' not in r: return r
@@ -36,19 +48,21 @@ def _file(r):
 
 
 @router.get('/folders/{folder}/overview')
-def overview(folder: str = Depends(folder_param), cur=Depends(cursor)): return q_overview.overview(cur, folder)
+def overview(folder: str = Depends(folder_param), cur=Depends(cursor), answer=Depends(kept)):
+    return answer(('overview', folder), lambda: q_overview.overview(cur, folder))
 
 
 @router.get('/folders/{folder}/command-center')
-def command(request: Request, folder: str = Depends(folder_param), cur=Depends(cursor)):
-    return q_command.command(cur, folder, _cfg(request), request.query_params.get('module'))
+def command(request: Request, folder: str = Depends(folder_param), cur=Depends(cursor), answer=Depends(kept)):
+    module = request.query_params.get('module') or None
+    return answer(('command-center', folder, module), lambda: q_command.command(cur, folder, _cfg(request), module))
 
 
 @router.get('/folders/{folder}/request-path')
-def request_path(request: Request, folder: str = Depends(folder_param), cur=Depends(cursor)):
+def request_path(request: Request, folder: str = Depends(folder_param), cur=Depends(cursor), answer=Depends(kept)):
     """The source IPs and latest findings of one layer and country (Command Center, Path of a Request)."""
-    q = request.query_params
-    return q_path.request_path(cur, folder, _cfg(request), q.get('module'), q.get('layer'), q.get('country'))
+    pick = [request.query_params.get(k) or None for k in ('module', 'layer', 'country')]
+    return answer(('request-path', folder, *pick), lambda: q_path.request_path(cur, folder, _cfg(request), *pick))
 
 
 @router.get('/folders/{folder}/ips/{ip}')
@@ -85,29 +99,35 @@ def search_post(body: dict = Body(default={}), cur=Depends(cursor)): return q_se
 
 
 @router.get('/folders/{folder}/map')
-def ipmap(request: Request, folder: str = Depends(folder_param), cur=Depends(cursor)):
-    return q_map.ipmap(cur, folder, request.query_params.get('module'))
+def ipmap(request: Request, folder: str = Depends(folder_param), cur=Depends(cursor), answer=Depends(kept)):
+    module = request.query_params.get('module') or None
+    return answer(('map', folder, module), lambda: q_map.ipmap(cur, folder, module))
 
 
 @router.get('/trends')
-def trends(request: Request, cur=Depends(cursor)): return q_trends.trends(cur, _cfg(request), request.query_params)
+def trends(request: Request, cur=Depends(cursor), answer=Depends(kept)):
+    q = request.query_params
+    return answer(('trends', q.get('last', '30')), lambda: q_trends.trends(cur, _cfg(request), q))
 
 
 @router.get('/folders/{folder}/security')
-def security(request: Request, folder: str = Depends(folder_param), cur=Depends(cursor)):
-    return q_security.security(cur, folder, _cfg(request))
+def security(request: Request, folder: str = Depends(folder_param), cur=Depends(cursor), answer=Depends(kept)):
+    return answer(('security', folder), lambda: q_security.security(cur, folder, _cfg(request)))
 
 
 @router.get('/folders/{folder}/root-causes')
-def rootcause(request: Request, folder: str = Depends(folder_param), cur=Depends(cursor)): return q_rootcause.rootcause(cur, folder, _cfg(request))
+def rootcause(request: Request, folder: str = Depends(folder_param), cur=Depends(cursor), answer=Depends(kept)):
+    return answer(('root-causes', folder), lambda: q_rootcause.rootcause(cur, folder, _cfg(request)))
 
 
 @router.get('/folders/{folder}/availability')
-def availability(request: Request, folder: str = Depends(folder_param), cur=Depends(cursor)): return q_availability.availability(cur, folder, _cfg(request))
+def availability(request: Request, folder: str = Depends(folder_param), cur=Depends(cursor), answer=Depends(kept)):
+    return answer(('availability', folder), lambda: q_availability.availability(cur, folder, _cfg(request)))
 
 
 @router.get('/folders/{folder}/pods')
-def pods(folder: str = Depends(folder_param), cur=Depends(cursor)): return q_pods.pods(cur, folder)
+def pods(folder: str = Depends(folder_param), cur=Depends(cursor), answer=Depends(kept)):
+    return answer(('pods', folder), lambda: q_pods.pods(cur, folder))
 
 
 @router.get('/folders/{folder}/containers')
@@ -121,15 +141,18 @@ def containers(request: Request, folder: str = Depends(folder_param), cur=Depend
 
 
 @router.get('/folders/{folder}/business')
-def business(request: Request, folder: str = Depends(folder_param), cur=Depends(cursor)): return q_business.business(cur, folder, _cfg(request))
+def business(request: Request, folder: str = Depends(folder_param), cur=Depends(cursor), answer=Depends(kept)):
+    return answer(('business', folder), lambda: q_business.business(cur, folder, _cfg(request)))
 
 
 @router.get('/folders/{folder}/tracing')
-def tracing(request: Request, folder: str = Depends(folder_param), cur=Depends(cursor)): return q_tracing.tracing(cur, folder, _cfg(request))
+def tracing(request: Request, folder: str = Depends(folder_param), cur=Depends(cursor), answer=Depends(kept)):
+    return answer(('tracing', folder), lambda: q_tracing.tracing(cur, folder, _cfg(request)))
 
 
 @router.get('/folders/{folder}/services/{service}')
-def service_page(service: str, folder: str = Depends(folder_param), cur=Depends(cursor)): return q_service.service_page(cur, folder, service)
+def service_page(service: str, folder: str = Depends(folder_param), cur=Depends(cursor), answer=Depends(kept)):
+    return answer(('services', folder, service), lambda: q_service.service_page(cur, folder, service))
 
 
 @router.get('/folders/{folder}/tables/{table}')

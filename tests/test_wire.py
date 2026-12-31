@@ -1,6 +1,6 @@
 """Encrypted API bodies for the web UI (owner request 2026-10-08): ECDH handshake, AES-GCM request and response bodies
 bound to method + path, plain JSON still served to clients without the header, files and CSV untouched."""
-import base64, dataclasses, json, os
+import base64, dataclasses, gzip, json, os
 
 import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 import logs_mini
 from monishield.domain import accounts
 from monishield.infrastructure import config, db, ingest, wirecrypto
-from monishield.interfaces.api import app as appmod
+from monishield.interfaces.api import app as appmod, wire
 from conftest import JWT_SECRET
 
 PW, PW2 = 'first-admin-password', 'admin-password-after-change'
@@ -49,8 +49,8 @@ class Browser:
         peer = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), base64.b64decode(d['pub']))
         self.kid, self.key = d['kid'], AESGCM(wirecrypto.derive(mine.exchange(ec.ECDH(), peer)))
 
-    def call(self, method, path, body=None, kid=None):
-        h = dict(WEB, **{'X-MS-Enc': kid or self.kid})
+    def call(self, method, path, body=None, kid=None, extra=None):
+        h = dict(WEB, **{'X-MS-Enc': kid or self.kid}, **(extra or {}))
         data = None
         if body is not None:
             nonce = os.urandom(12)
@@ -60,8 +60,11 @@ class Browser:
 
     def json(self, r, method, path):
         assert r.headers['x-ms-enc'] == '1' and r.headers['content-type'] == 'application/octet-stream'
+        return json.loads(self.open(r, method, path))
+
+    def open(self, r, method, path):
         raw = r.content
-        return json.loads(self.key.decrypt(raw[:12], raw[12:], f'resp {method} {path.split("?")[0]}'.encode()))
+        return self.key.decrypt(raw[:12], raw[12:], f'resp {method} {path.split("?")[0]}'.encode())
 
 
 def test_encrypted_login_and_pages(tc, base):
@@ -114,3 +117,31 @@ def test_key_store_is_bounded():
     kids = [w.handshake(pub())[0] for _ in range(5)]
     with pytest.raises(wirecrypto.WireError): w.seal(kids[0], b'x', b'')
     assert w.open(kids[-1], w.seal(kids[-1], b'isi', b'a'), b'a') == b'isi'
+
+
+def test_large_data_answers_are_compressed_before_encryption(tc):
+    b = Browser(tc)
+    zip_ = {'X-MS-Zip': 'gzip'}
+    login = b.call('POST', '/api/v1/auth/login', dict(username='admin', password=PW), extra=zip_)
+    assert login.status_code == 200 and 'x-ms-zip' not in login.headers
+    b.call('POST', '/api/v1/me/password', dict(old_password=PW, new_password=PW2))
+    meta = b.json(b.call('GET', '/api/v1/meta'), 'GET', '/api/v1/meta')
+    path = f"/api/v1/folders/{meta['folders'][0]['folder']}/security"
+    plain = b.call('GET', path)
+    r = b.call('GET', path, extra=zip_)
+    assert 'x-ms-zip' not in plain.headers and r.headers['x-ms-zip'] == 'gzip' and r.headers['x-ms-enc'] == '1'
+    assert len(r.content) < len(plain.content) / 2
+    assert gzip.decompress(b.open(r, 'GET', path)) == b.open(plain, 'GET', path)
+    # without encryption, for a small body, and for answers that can carry secrets: as before
+    r = tc.get(path, headers=zip_)
+    assert 'x-ms-zip' not in r.headers and r.json()
+    r = b.call('POST', '/api/v1/servers', {}, extra=zip_)
+    assert r.status_code == 200 and len(b.open(r, 'POST', '/api/v1/servers')) < wire.ZIP_MIN and 'x-ms-zip' not in r.headers
+    for secret in ('/api/v1/me', '/api/v1/admin/collectors', '/api/v1/admin/users', '/api/v1/admin/audit', '/api/v1/admin/config'):
+        r = b.call('GET', secret, extra=zip_)
+        assert r.status_code == 200 and 'x-ms-zip' not in r.headers, secret
+        assert b.json(r, 'GET', secret) is not None
+        assert not wire.ZIPPED.fullmatch(secret)
+    for path, zips in (('raw', False), ('raw/context', False), ('tables/accounts', True), ('ip-profile', True)):
+        assert bool(wire.ZIPPED.fullmatch(f'/api/v1/folders/2026-01-02/{path}')) is zips, path
+    assert len(b.open(b.call('GET', '/api/v1/admin/config', extra=zip_), 'GET', '/api/v1/admin/config')) > wire.ZIP_MIN

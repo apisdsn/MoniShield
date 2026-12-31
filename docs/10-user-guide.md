@@ -597,6 +597,10 @@ panel or in proxy and CDN logs that record bodies (passive readers):
    `X-MS-Enc`. A body cannot be replayed on another endpoint.
 3. After a server restart the old keys are gone; the page agrees on a new key and repeats the request by itself.
 
+An encrypted body cannot be compressed by the proxy, so the browser asks (`X-MS-Zip: gzip`) for data answers of 1 KB or more to be
+compressed before they are encrypted. Raw Logs and answers about sign-in, users, collectors and configuration are never compressed, because the
+size of a compressed body can tell something about secrets in it.
+
 Cost: about 0.1 ms per page load for the key exchange and about 0.1 ms per 200 KB response.
 
 Not encrypted: URLs (paths, query strings), headers and cookies, file downloads (CSV, block list), log file uploads and

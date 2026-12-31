@@ -7,14 +7,20 @@ cron job and curl keep working. Non-JSON responses (CSV, block list, files) and 
 Errors of the encryption itself are plain JSON: {"error": {"code": "enc_key_unknown" | "enc_invalid"}}; the browser
 agrees on a new key and repeats the request once.
 
+An encrypted body cannot be compressed by the proxy, so a request that also carries `X-MS-Zip: gzip` gets a JSON answer of
+1 KB or more gzipped BEFORE it is encrypted (answer header `X-MS-Zip: gzip`). Only the data reads of ZIPPED are compressed.
+Never auth, me, crypto, collectors, users, admin or config answers, nor Raw Logs (a log line can hold a token): they can carry
+secrets, and the size of a compressed body can leak them.
+
 This is not an access control and not protection against an active man in the middle (the handshake is not
 authenticated, and {"enabled": false} makes the browser fall back to plain JSON); it only keeps JSON bodies out of the
 network panel and passive proxy/CDN logs. Limits: monishield/infrastructure/wirecrypto.py.
 """
-import json
+import gzip, json, re
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 
 from monishield.domain.errors import Fail
 from monishield.infrastructure.wirecrypto import WireError
@@ -22,6 +28,9 @@ from .common import public
 
 router = APIRouter(prefix='/api/v1/crypto')
 HEADER = b'x-ms-enc'
+ZIP = b'x-ms-zip'
+ZIPPED = re.compile(r'/api/v1/(folders/[^/]+(/(?!raw(/|$)).*)?|servers(/.*)?|trends|meta|search)')   # the data reads, without Raw Logs
+ZIP_MIN, ZIP_THREAD, ZIP_LEVEL = 1024, 64 * 1024, 5   # level 5 on 560 KB of table JSON: 48 KB in 4 ms (level 1: 58 KB in 2 ms)
 
 
 class Handshake(BaseModel):
@@ -61,7 +70,8 @@ class PayloadCrypto:
         try:
             plain = wire.open(kid, body, _aad('req', scope)) if body else b''
         except WireError as e: return await _send_json(send, 400, dict(error=dict(code=e.code, message='Encrypted request could not be read; the page agrees on a new key.')))
-        headers = [(k, v) for k, v in scope['headers'] if k not in (b'content-type', b'content-length', HEADER)]
+        zipped = dict(scope['headers']).get(ZIP) == b'gzip' and ZIPPED.fullmatch(scope['path']) is not None
+        headers = [(k, v) for k, v in scope['headers'] if k not in (b'content-type', b'content-length', HEADER, ZIP)]
         if plain: headers += [(b'content-type', b'application/json'), (b'content-length', str(len(plain)).encode())]
         scope = dict(scope, headers=headers)
         sent = False
@@ -83,10 +93,15 @@ class PayloadCrypto:
             if start is False: return await send(msg)
             chunks.append(msg.get('body', b''))
             if msg.get('more_body'): return
-            try: data = wire.seal(kid, b''.join(chunks), _aad('resp', scope))
+            body, mark = b''.join(chunks), []
+            if zipped and len(body) >= ZIP_MIN:
+                pack = lambda b: gzip.compress(b, ZIP_LEVEL, mtime=0)
+                body = await run_in_threadpool(pack, body) if len(body) > ZIP_THREAD else pack(body)   # not on the event loop
+                mark = [(ZIP, b'gzip')]
+            try: data = wire.seal(kid, body, _aad('resp', scope))
             except WireError as e: return await _send_json(send, 400, dict(error=dict(code=e.code, message='Encryption key expired.')))
             hdr = [(k, v) for k, v in start.get('headers', []) if k not in (b'content-type', b'content-length')]
-            hdr += [(b'content-type', b'application/octet-stream'), (b'content-length', str(len(data)).encode()), (HEADER, b'1')]
+            hdr += [(b'content-type', b'application/octet-stream'), (b'content-length', str(len(data)).encode()), (HEADER, b'1'), *mark]
             await send(dict(start, headers=hdr))
             await send({'type': 'http.response.body', 'body': data})
 

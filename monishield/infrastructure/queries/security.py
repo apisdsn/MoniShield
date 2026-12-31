@@ -39,9 +39,10 @@ def security(cur, folder, cfg):
     top = cells(cur, [dict(ip=ip, hits=hits, max_severity=max(sev_of(c) for c in cats)) for ip, hits, cats, org in aip[:10]], ('ip',))
     top_login = cells(cur, [dict(ip=r[0], fail=r[1]) for r in sorted(login, key=lambda r: (-r[1], r[0]))[:10] if r[1]], ('ip',))
     if crs:   # findings: Log4Shell = URLs matching CRS Log4j rules; critical categories = the 3 largest severity-3 categories (besides Log4Shell)
-        log4 = [r for r in atk if LOG4J & set(r[6])]
-        critical = [c for c, n in ranked({c: n for c, n in per_cat.items() if sev_of(c) == 3}) if any(r not in log4 for r in in_category(c))][:3]
-        by_crit = [dict(category=c, **summarize([r for r in in_category(c) if r not in log4])) for c in critical]
+        is_log4 = lambda r: not LOG4J.isdisjoint(r[6])   # tested on the row itself: looking a row up in `log4` compares whole rows
+        log4 = [r for r in atk if is_log4(r)]
+        critical = [c for c, n in ranked({c: n for c, n in per_cat.items() if sev_of(c) == 3}) if not all(is_log4(r) for r in in_category(c))][:3]
+        by_crit = [dict(category=c, **summarize([r for r in in_category(c) if not is_log4(r)])) for c in critical]
     else:
         log4 = in_category('Log4Shell / RCE')
         by_crit = [dict(category=c, **summarize(in_category(c))) for c in LEGACY_CRITICAL if in_category(c)]
