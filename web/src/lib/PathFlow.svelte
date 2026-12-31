@@ -186,7 +186,8 @@
   .big b { font-size: 1.75rem; line-height: 34px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--fg); }
   .big.end { text-align: right; }
   .big b.findings { color: var(--err); }
-  .draw { position: relative; isolation: isolate; display: flex; flex-direction: column; }
+  /* a taller column beside the card: the extra height goes evenly into the gaps between the layers, the note stays at the bottom */
+  .draw { position: relative; isolation: isolate; display: flex; flex-direction: column; flex: 1 0 auto; }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
   .chips { display: grid; gap: 8px; margin-bottom: 84px; }
   .chip-c {
@@ -198,7 +199,7 @@
   .chip-c.off { opacity: 0.5; }
   .code { display: inline-flex; align-items: center; gap: 6px; height: 18px; font-size: 0.8125rem; color: var(--muted); white-space: nowrap; }
   .chip-c b { font-size: 0.875rem; line-height: 18px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .layers { display: flex; flex-direction: column; gap: 34px; }
+  .layers { display: flex; flex-direction: column; justify-content: space-between; gap: 34px; flex: 1 0 auto; }
   .row { display: grid; grid-template-columns: minmax(0, 1fr) 220px; align-items: center; }
   .layer {
     width: 100%; min-height: 62px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--fg);

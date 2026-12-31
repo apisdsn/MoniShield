@@ -9,6 +9,7 @@
   import IpCell from './IpCell.svelte';
 
   let { data = null, failed = false, layer = null, other = false } = $props();   // other: "Other Countries" is chosen; the lists cover all
+  const ROWS = 8;   // findings the server sends at most; only a full card stretches to the height of the column beside it
   const finding = $derived(layer && FINDINGS.includes(layer));
   const label = (l, all) => [l ? $t(`path.layer.${l}`) : $t(all), other ? $t('cc.all_countries') : null].filter(Boolean).join(' · ');
   const country = (cc) => (cc ? $countryName(cc) : $t('map.unlocated'));
@@ -29,7 +30,7 @@
       </ul>
     {/if}
   </section>
-  <section class="card found" aria-labelledby="fl-found">
+  <section class="card found" class:full={data?.findings.length === ROWS} aria-labelledby="fl-found">
     <header><h2 id="fl-found">{$t('cc.findings')}</h2><span class="muted sub">{label(finding ? layer : null, 'cc.all_layers')}</span></header>
     {#if failed}<p class="empty" role="alert">{$t('cc.lists_failed')}</p>
     {:else if data && !data.findings.length}<p class="empty">{$t('cc.no_findings')}</p>
@@ -51,7 +52,7 @@
 <style>
   .lists { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
   section { display: flex; flex-direction: column; padding-bottom: 10px; margin: 0; min-width: 0; }
-  .found { flex: 1 1 auto; }
+  .found.full { flex: 1 1 auto; }
   header { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 12px; flex-wrap: wrap; margin: 0; padding-bottom: 8px; }
   h2 { font-size: 0.9375rem; font-weight: 600; color: var(--heading); }
   .sub { font-size: 0.8125rem; }
