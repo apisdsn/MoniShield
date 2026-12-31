@@ -9,7 +9,7 @@ on:
 
 permissions:
   contents: read
-  actions: read   # the "tested" job looks up earlier runs of this workflow
+  actions: read   # the "tested" job looks up the records of earlier green runs
 
 # a newer push to the same branch cancels the checks that are still running (never a deploy in progress, see below)
 concurrency:
@@ -17,47 +17,41 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/prd' }}
 
 jobs:
-  # A merge of stg into prd usually holds exactly the files that already passed every check on stg (and in the pull
-  # request). Then the checks below are skipped and the deploy starts at once. Any other change on prd, or a merge whose
-  # files differ from the tested commit, runs every check first.
+  # The same files are tested once. A pull request, the merge it makes and the promotions to stg and prd usually hold exactly
+  # the same file tree: when every check already passed for that tree, the checks below are skipped. The proof is an artifact
+  # named after the tree, written by the "record" job from the commit that was really checked out (for a pull request: the
+  # merge with its base). One changed file, this workflow included, gives another tree and runs every check.
   tested:
     name: Earlier green run of the same code
     runs-on: ubuntu-latest
     outputs:
       skip: ${{ steps.find.outputs.skip }}
+      tree: ${{ steps.find.outputs.tree }}
     steps:
-      - name: Check out the code
-        if: github.ref == 'refs/heads/prd' && github.event_name != 'pull_request'
-        uses: actions/checkout@v6
-        with: { fetch-depth: 2 }
-      - name: Look for a green run of a commit with the same files
+      - name: Look for a green run of the same files
         id: find
         env:
           GH_TOKEN: ${{ github.token }}
-          ON_PRD: ${{ github.ref == 'refs/heads/prd' && github.event_name != 'pull_request' }}
+          # "Run workflow" by hand runs every check, except on prd, where it is a re-deploy
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/prd' }}
         run: |
           skip=false
-          if [ "$ON_PRD" = true ]; then
-            tree=$(git rev-parse 'HEAD^{tree}')
-            # the merged stg commit (second parent of a merge), or this commit itself (a manual re-deploy)
-            for c in $(git rev-parse -q --verify 'HEAD^2' || true) "$(git rev-parse HEAD)"; do
-              [ "$(git rev-parse "$c^{tree}")" = "$tree" ] || continue
-              n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$c&status=success&per_page=50" \
-                --jq "[.workflow_runs[] | select(.path == \".github/workflows/ci.yml\" and .id != $GITHUB_RUN_ID)] | length")
-              if [ "${n:-0}" -gt 0 ]; then
-                skip=true
-                echo "Commit $c has the same files and a green CI run: the checks are skipped." >> "$GITHUB_STEP_SUMMARY"
-                break
-              fi
-            done
+          tree=$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA" --jq .tree.sha)
+          [[ "$tree" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Could not read the file tree of $GITHUB_SHA"; exit 1; }
+          if [ "$FORCE" != true ]; then
+            # only runs of this repository count: a fork's pull request may upload an artifact with any name
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=green-$tree&per_page=100" --jq \
+              '[.artifacts[] | select(.expired | not) | .workflow_run | select(.repository_id == .head_repository_id) | .id] | first // empty') || run=""
+            if [[ "$run" =~ ^[0-9]+$ ]]; then
+              skip=true
+              echo "The same files passed every check in [run $run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run): the checks are skipped." >> "$GITHUB_STEP_SUMMARY"
+            fi
           fi
           [ "$skip" = true ] || echo "No earlier green run of the same files: every check runs." >> "$GITHUB_STEP_SUMMARY"
-          echo "skip=$skip" >> "$GITHUB_OUTPUT"
+          { echo "skip=$skip"; echo "tree=$tree"; } >> "$GITHUB_OUTPUT"
 
   commits:
-    name: Conventional Commits
-    needs: tested
-    if: needs.tested.outputs.skip != 'true'
+    name: Conventional Commits   # always runs: messages are not part of the file tree
     runs-on: ubuntu-latest
     steps:
       - name: Check out the code
@@ -88,7 +82,7 @@ jobs:
       - name: Install the package with test, S3 and Kafka extras
         run: pip install -e ".[test,s3,kafka]"
       - name: Run pytest (unit, API, ingest, architecture rules)
-        run: python -m pytest -q
+        run: python -m pytest -q -n 4 --dist loadscope   # one worker per core; a test file stays on one worker
 
   web:
     name: Web UI build
@@ -166,6 +160,18 @@ jobs:
       - name: Show the server log
         if: failure()
         run: cat "$RUNNER_TEMP/smoke-server.log"
+
+  record:
+    name: Record the green run
+    needs: [tested, commits, python, web, caddy, browser]   # runs only when every one of them passed, none skipped
+    runs-on: ubuntu-latest
+    steps:
+      - name: Write down the tested file tree
+        run: echo "$TREE" > green.txt
+        env: { TREE: "${{ needs.tested.outputs.tree }}" }
+      - name: Keep it for later runs of the same files
+        uses: actions/upload-artifact@v6
+        with: { name: "green-${{ needs.tested.outputs.tree }}", path: green.txt, retention-days: 14, overwrite: true }
 
   deploy:
     name: Deploy to the production server
