@@ -101,7 +101,7 @@ def load(env=None, dotenv=None):
     try: client_address.networks(cfg.cloudflare_ips)
     except ValueError: raise SystemExit('S4_CLOUDFLARE_IPS must be comma-separated IP ranges (CIDR)') from None
     if cfg.source_url and not re.match(r'https?://', cfg.source_url): raise SystemExit('S4_SOURCE_URL must start with http:// or https://')
-    for k in ('url_maxmind', 'url_ip2asn', 'url_land', 'url_borders', 'url_provinces', 'url_countries', 'url_geonames', 'telegram_api'):
+    for k in ('url_maxmind', 'url_ip2asn', 'url_land', 'url_borders', 'url_provinces', 'url_countries', 'url_country_shapes', 'url_geonames', 'telegram_api'):
         if not re.match(r'https?://', getattr(cfg, k)): raise SystemExit(f'{env_name(k)} must start with http:// or https://')
     return cfg
 

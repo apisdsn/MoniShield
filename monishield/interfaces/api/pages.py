@@ -12,7 +12,7 @@ from fastapi.responses import Response
 
 from monishield.infrastructure.queries import (availability as q_availability, business as q_business, containers as q_containers, command as q_command, ips as q_ips,
                                                map as q_map, overview as q_overview, pods as q_pods, rawlogs as q_rawlogs, rootcause as q_rootcause, search as q_search,
-                                               security as q_security, service as q_service, tables as q_tables, tracing as q_tracing, trends as q_trends)
+                                               security as q_security, service as q_service, tables as q_tables, tracing as q_tracing, trends as q_trends, path as q_path)
 from .common import ApiError, client_ip, cursor, folder_param, require_user_ready, source_ctx
 
 router = APIRouter(prefix='/api/v1', dependencies=[Depends(require_user_ready)])
@@ -42,6 +42,13 @@ def overview(folder: str = Depends(folder_param), cur=Depends(cursor)): return q
 @router.get('/folders/{folder}/command-center')
 def command(request: Request, folder: str = Depends(folder_param), cur=Depends(cursor)):
     return q_command.command(cur, folder, _cfg(request), request.query_params.get('module'))
+
+
+@router.get('/folders/{folder}/request-path')
+def request_path(request: Request, folder: str = Depends(folder_param), cur=Depends(cursor)):
+    """The source IPs and latest findings of one layer and country (Command Center, Path of a Request)."""
+    q = request.query_params
+    return q_path.request_path(cur, folder, _cfg(request), q.get('module'), q.get('layer'), q.get('country'))
 
 
 @router.get('/folders/{folder}/ips/{ip}')

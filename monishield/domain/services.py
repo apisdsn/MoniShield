@@ -18,6 +18,12 @@ Any other service folder is read as a Spring Boot log (old A10).
 import dataclasses, re
 
 NGINX, DNS = 'nginx-ingress-controller', 'coredns'
+# The module of a request is its upstream without the port an ingress upstream carries ("namespace-service-8080" -> "namespace-service").
+# A port has 2 to 5 digits, so the replica number of a container name ("web-1") stays. SQL (queries/sql.py MOD) and Python share this.
+PORT_SUFFIX = r'-\d{2,5}$'
+
+
+def module_of(upstream): return re.sub(PORT_SUFFIX, '', upstream)
 ROLES = ('frontend', 'events', 'auth', 'report', 'reference')
 DEFAULT_NAMES = dict(frontend='web-frontend', events='event-api', auth='auth-service', report='report-service', reference='reference-service')
 DEFAULT_TAG = 'APP'

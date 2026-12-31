@@ -44,6 +44,12 @@
     copy: 'M8 8h11v12H8zM5 16V4h11',
     plus: 'M12 5v14M5 12h14',
     close: 'M6 6l12 12M18 6L6 18',
+    check: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M8 12.5l2.5 2.5L16 9.5',
+    minus: 'M5 12h14',
+    reset: 'M4 5v5h5M5 10a7.5 7.5 0 1 1-1 5',   // turn back: the map's preset view
+    pause: 'M8 5v14M16 5v14',
+    play: 'M7 5l12 7-12 7z',
+    expand: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
     up: 'M6 15l6-6 6 6',
     down: 'M6 9l6 6 6-6',
     prev: 'M15 6l-6 6 6 6',

@@ -68,12 +68,13 @@ class IngestService:
     def status(self):
         """In-memory status + last finished ingest (survives a server restart; UTC times) + new folders +
         S3 sync summary (for the Sync data button in the page header)."""
+        state = dict(self.state)   # copied before the database is read: an ingest that ends in between must not be reported as finished next to the run before it
         m = self.ctx.imports
         last = m.watch.get('last') or {}
         s3 = dict(enabled=bool(m.watch_sources()[0]), running=bool(m.state['running'] and m.state.get('mode') == 'sync'), phase=m.state['phase'],
                   done=m.state['done'], total=m.state['total'], last_at=last.get('at'), last_imported=last.get('imported', []) + last.get('rechecked', []),
                   last_errors=last.get('errors', []))
-        return dict(self.state, last_run=self.ctx.warehouse.last_run(), new_folders=new_folders(self.ctx),
+        return dict(state, last_run=self.ctx.warehouse.last_run(), new_folders=new_folders(self.ctx),
                     snapshot_error=getattr(self.ctx, 'snapshot_error', None), s3=s3)
 
 

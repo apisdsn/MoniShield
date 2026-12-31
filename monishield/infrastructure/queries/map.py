@@ -1,10 +1,7 @@
 """IP Map page (TRD §5.3)."""
 
-from monishield.infrastructure.queries.sql import _all, _no, reject
+from monishield.infrastructure.queries.sql import MOD, _all, _no, reject
 from .tables import first
-
-MOD = "regexp_replace(upstream, '-\\d+$', '')"
-
 
 def ipmap(cur, folder, module=None):
     module = module or None

@@ -262,6 +262,13 @@ def build_map_files(cfg, offline=False, log=print):
         _write_json(os.path.join(out_dir, 'borders-country.geojson'), g)
         res['borders-country.geojson'] = len(g['features'])
 
+    c_src = os.path.join(cache, 'ne_50m_admin_0_countries.geojson')
+    if _have([cfg.url_country_shapes], c_src, age, offline, 'country shapes', log):
+        feats = country_shapes(json.load(open(c_src, encoding='utf-8')))
+        if feats:
+            _write_json(os.path.join(out_dir, 'countries.geojson'), dict(type='FeatureCollection', features=feats))
+            res['countries.geojson'] = len(feats)
+
     p_src = os.path.join(cache, 'ne_10m_admin_1_states_provinces.geojson')
     if _have([cfg.url_provinces], p_src, age, offline, 'province borders', log):
         g = json.load(open(p_src, encoding='utf-8'))
@@ -281,6 +288,16 @@ def build_map_files(cfg, offline=False, log=print):
     return res
 
 
+def country_shapes(g):
+    """Natural Earth countries -> features with the ISO alpha-2 code `cc` as the only property. ISO_A2_EH first: ISO_A2 is -99
+    for France, Norway and others; a territory without a code is left out (it cannot be matched to a request's country)."""
+    out = []
+    for f in g['features']:
+        cc = next((c for k in ('ISO_A2_EH', 'ISO_A2') if isinstance(c := f['properties'].get(k), str) and len(c) == 2 and c.isalpha()), None)
+        if cc: out.append(dict(type='Feature', properties={'cc': cc.upper()}, geometry=_round_geom_feature(f['geometry'])))
+    return out
+
+
 def _round_geom_feature(geom): return dict(type=geom['type'], coordinates=_round_geom(geom['coordinates']))
 
 
@@ -288,7 +305,7 @@ def run(cfg, con, offline=False, force_map=False, log=print):
     """Called at the end of an ingest (force_map=False: existing map files are not rebuilt)."""
     ip = fill_ip_info(cfg, con, offline=offline, log=log)
     mapping = {}
-    if force_map or not map_ready(cfg):
+    if force_map or not map_complete(cfg):
         try: mapping = build_map_files(cfg, offline=offline, log=log)
         except Exception as e:  # noqa: BLE001  failed map files must not discard the ip_info result
             log(f'map files could not be built: {type(e).__name__}: {e}')
@@ -296,10 +313,17 @@ def run(cfg, con, offline=False, force_map=False, log=print):
 
 
 MAP_FILES = ('land.geojson', 'borders-country.geojson', 'borders-province-id.geojson', 'labels.json')
+# files the map works without (no country tint); a missing one still makes the next ingest build the map files
+EXTRA_MAP_FILES = ('countries.geojson',)
 
 
-def map_ready(cfg):
-    return all(os.path.exists(os.path.join(cfg.data_dir, 'map', f)) for f in MAP_FILES)
+def _have_files(cfg, names): return all(os.path.exists(os.path.join(cfg.data_dir, 'map', f)) for f in names)
+
+
+def map_ready(cfg): return _have_files(cfg, MAP_FILES)
+
+
+def map_complete(cfg): return _have_files(cfg, MAP_FILES + EXTRA_MAP_FILES)
 
 
 # MaxMind key test (Configuration page)

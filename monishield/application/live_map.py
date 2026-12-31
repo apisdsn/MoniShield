@@ -7,7 +7,7 @@ lookup of `ctx.geo` (infrastructure/geo_lookup.py, GeoLite2 files on disk): a ne
 sent to any outside service."""
 import collections, threading, time
 
-from monishield.domain import live_map, log_formats
+from monishield.domain import live_map, log_formats, services
 
 MAX_PER_REQUEST = 2000   # lines of one receiver request that go to the map: a big batch (history after an outage) must not cost much
 
@@ -44,7 +44,7 @@ class LiveHub:
         with self._lock:
             if self.cur_sec is not None and sec != self.cur_sec: self._close()
             self.cur_sec = sec
-            self.cur[(g[0], g[1], module or '-')] += 1
+            self.cur[(g[0], g[1], services.module_of(module) if module else '-')] += 1   # named like the map's modules
             self.names[g[0], g[1]] = g[2:4]
         return True
 

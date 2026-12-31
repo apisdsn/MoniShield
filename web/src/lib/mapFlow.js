@@ -29,6 +29,27 @@ export function rgba(color, a) {
 export function arcOf(x0, y0, x1, y1) {
   return { x0, y0, x1, y1, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 + Math.hypot(x1 - x0, y1 - y0) / 4 };
 }
+const RAD = Math.PI / 180;
+/** The great circle from (x0, y0) to (x1, y1) on the globe, as s in 0..1 -> [lon, lat]; longitudes run on past 180 so the
+ *  line does not jump back across the whole map. */
+function greatCircle(x0, y0, x1, y1) {
+  const v = (x, y) => [Math.cos(y * RAD) * Math.cos(x * RAD), Math.cos(y * RAD) * Math.sin(x * RAD), Math.sin(y * RAD)];
+  const A = v(x0, y0), B = v(x1, y1);
+  const om = Math.acos(Math.max(-1, Math.min(1, A[0] * B[0] + A[1] * B[1] + A[2] * B[2]))), so = Math.sin(om) || 1;
+  return (s) => {
+    const a = Math.sin((1 - s) * om) / so, b = Math.sin(s * om) / so, q = [0, 1, 2].map((i) => A[i] * a + B[i] * b);
+    let lon = Math.atan2(q[1], q[0]) / RAD;
+    while (lon - x0 > 180) lon -= 360;
+    while (lon - x0 < -180) lon += 360;
+    return [lon, Math.atan2(q[2], Math.hypot(q[0], q[1])) / RAD];
+  };
+}
+/** The way of one arc: the old curve on the flat map, the great circle on the globe. `.at(s)` = the point at share s. */
+export function routeOf(x0, y0, x1, y1, globe = false) {
+  const a = arcOf(x0, y0, x1, y1);
+  a.at = globe ? greatCircle(x0, y0, x1, y1) : (s) => at(a, s);
+  return a;
+}
 const at = (a, s) => { const u = 1 - s; return [u * u * a.x0 + 2 * u * s * a.cx + s * s * a.x1, u * u * a.y0 + 2 * u * s * a.cy + s * s * a.y1]; };
 const durOf = (a) => Math.min(3200, Math.max(900, 800 + Math.hypot(a.x1 - a.x0, a.y1 - a.y0) * 45));
 const FC = (features) => ({ type: 'FeatureCollection', features });
@@ -56,7 +77,7 @@ export const arcGradient = (accent) => ['interpolate', ['linear'], ['line-progre
 export class FlowAnimator {
   /** map: maplibre Map that has loaded flowSources/flowLayers; box: map element (for visibility detection). */
   constructor(map, box) {
-    this.map = map; this.arcs = []; this.parts = []; this.ripples = []; this.server = null;
+    this.map = map; this.arcs = []; this.parts = []; this.ripples = []; this.server = null; this.globe = false;
     this.on = true; this.live = false; this.visible = true; this.raf = 0; this.last = 0; this.cleared = true;
     this.io = new IntersectionObserver(([e]) => { this.visible = e.isIntersecting; this._kick(); });
     this.io.observe(box);
@@ -64,13 +85,15 @@ export class FlowAnimator {
     document.addEventListener('visibilitychange', this._onVis);
   }
 
-  /** pts: [{lon, lat, requests}], server: {lon, lat} — ambient arcs rebuilt (travelling particles dropped). */
-  setData(pts, server) {
+  /** pts: [{lon, lat, requests, dim?}], server: {lon, lat} — ambient arcs rebuilt (travelling particles dropped).
+   *  Points outside the chosen country (`dim`) keep their arc but send no particles. */
+  setData(pts, server, globe = false) {
+    this.globe = globe;
     this.server = server && Number.isFinite(server.lon) ? server : null;
     const max = Math.max(1, ...pts.map((p) => p.requests || 0));
     const now = performance.now();
-    this.arcs = this.server ? pts.map((p) => {
-      const a = arcOf(p.lon, p.lat, this.server.lon, this.server.lat);
+    this.arcs = this.server ? pts.filter((p) => !p.dim).map((p) => {
+      const a = routeOf(p.lon, p.lat, this.server.lon, this.server.lat, globe);
       const share = Math.sqrt((p.requests || 0) / max);
       a.every = 3800 - 3200 * share;            // ms between particles: 0.6 s (largest) .. 3.8 s (smallest)
       a.w = 1.5 + 2.5 * share;
@@ -88,7 +111,7 @@ export class FlowAnimator {
   pulse({ lat, lon, n = 1, w = 2.5 }) {
     if (!this.server || !Number.isFinite(lat) || !Number.isFinite(lon)) return false;
     let a = this.arcs.find((x) => Math.abs(x.x0 - lon) < 0.05 && Math.abs(x.y0 - lat) < 0.05);
-    if (!a) { a = arcOf(lon, lat, this.server.lon, this.server.lat); a.w = w; }
+    if (!a) { a = routeOf(lon, lat, this.server.lon, this.server.lat, this.globe); a.w = w; }
     const now = performance.now();
     for (let k = 0; k < Math.min(5, Math.max(1, n)); k++) this._spawn(a, now + k * 140);
     this._kick();
@@ -130,8 +153,8 @@ export class FlowAnimator {
         keep.push(p);
         const e = s * s * (3 - 2 * s);          // slow at the start/end
         const s0 = Math.max(0, e - TAIL);
-        tails.push({ type: 'Feature', properties: { w: p.a.w }, geometry: { type: 'LineString', coordinates: [0, 0.25, 0.5, 0.75, 1].map((k) => at(p.a, s0 + (e - s0) * k)) } });
-        heads.push({ type: 'Feature', properties: { r: 1.6 + p.a.w * 0.7 }, geometry: { type: 'Point', coordinates: at(p.a, e) } });
+        tails.push({ type: 'Feature', properties: { w: p.a.w }, geometry: { type: 'LineString', coordinates: [0, 0.25, 0.5, 0.75, 1].map((k) => p.a.at(s0 + (e - s0) * k)) } });
+        heads.push({ type: 'Feature', properties: { r: 1.6 + p.a.w * 0.7 }, geometry: { type: 'Point', coordinates: p.a.at(e) } });
       }
       this.parts = keep;
       this.ripples = this.ripples.filter((t0) => now - t0 < RIPPLE_MS);

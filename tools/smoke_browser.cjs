@@ -701,6 +701,74 @@ const RUNS = [{ lang: 'id', source: '' }, { lang: 'id', source: 'kafka' }, { lan
   if (leaks.length) throw new Error(`site data in a URL: ${[...new Set(leaks)].slice(0, 3).join(' ')}`);
   console.log(`ok   no host, service or namespace in any /api URL (${apiUrls.length} requests, ${hostNames.length} host names checked)`);
 
+  // Command Center, map filter and Path of a Request (collector source: sample places in eight countries, a few attacks and a limit)
+  {
+    const errs = [];
+    const onError = (m) => { if (m.type() === 'error' && !/^Failed to load resource/.test(m.text())) errs.push(m.text().slice(0, 200)); };
+    page.on('console', onError);
+    problems = [];
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.evaluate(() => { localStorage.setItem('lang', 'en'); localStorage.removeItem('map_type'); });
+    await page.goto(BASE + '/command-center?source=collector');
+    await page.waitForSelector('main#main[aria-busy="false"]');
+    await page.waitForSelector('.fm canvas', { timeout: 20000 });
+    const pressed = () => page.getAttribute('.fm .segs button[aria-pressed="true"]', 'aria-pressed').then(() => page.locator('.fm .segs button[aria-pressed="true"]').first().innerText());
+    if ((await pressed()) !== '3D') throw new Error('the Command Center map does not start in 3D');
+    if (!(await page.locator('.mapwrap .rot').count())) throw new Error('no rotation button on the globe');
+    for (const type of ['2D', '3D']) {
+      await page.locator('.fm .segs button', { hasText: type }).click();
+      await page.waitForTimeout(700);
+      if ((await page.locator('.mapwrap .rot').count()) !== (type === '3D' ? 1 : 0)) throw new Error(`rotation button wrong in ${type}`);
+    }
+    if ((await page.locator('.path [data-layer]').count()) !== 6) throw new Error('the path does not show six layers');
+    const number = (text) => Number(text.replace(/[^\d]/g, ''));
+    const shown = async () => number(await page.innerText('.showing .shown'));
+    const listSum = async () => (await page.$$eval('.countries .row b', (bs) => bs.map((b) => b.textContent))).map(number).reduce((a, b) => a + b, 0);
+    const all = await shown();
+    if (!all || (await listSum()) !== all) throw new Error(`country list ${await listSum()} against shown ${all}`);
+    const sameHeight = async (what, selector) => {
+      const hs = await page.$$eval(selector, (es) => es.map((e) => Math.round(e.getBoundingClientRect().height)));
+      if (!hs.length || Math.max(...hs) - Math.min(...hs) > 1) throw new Error(`${what}: heights ${hs.join(' ')}`);
+    };
+    await sameHeight('layers', '.path .layer');
+    await sameHeight('country boxes', '.path .chip-c');
+    await sameHeight('country rows', '.countries .row');
+    await sameHeight('path and lists columns', '.pathgrid > *');
+    await sameHeight('filter bar', '.modsel select, .modsel .clear');
+    // a layer, then a country: every number follows, the lists are read for the filter
+    await page.locator('.path [data-layer="missing"]').click();
+    await page.waitForTimeout(600);
+    const missing = await shown();
+    if (!missing || missing >= all || (await listSum()) !== missing) throw new Error(`layer filter: shown ${missing}, list ${await listSum()}`);
+    if (number(await page.innerText('.path [data-layer="missing"] + .val b')) !== missing) throw new Error('the layer box and the filter disagree');
+    const row = page.locator('.countries button.row:not(:has(b:text-is("0")))').first();
+    await row.click();
+    await page.waitForTimeout(600);
+    const both = await shown();
+    if (!both || both > missing || number(await page.locator('.countries .row[aria-pressed="true"] b').innerText()) !== both) throw new Error(`country filter: shown ${both}`);
+    if (!/layer=missing/.test(page.url()) || !/country=[A-Z]{2}/.test(page.url())) throw new Error(`the filter is not in the address: ${page.url()}`);
+    if (!(await page.locator('.lists .ips li').count()) || !(await page.locator('.lists .found li').count())) throw new Error('empty lists under the filter');
+    await page.locator('.modsel .clear').click();
+    await page.waitForTimeout(600);
+    if ((await shown()) !== all || /layer=|country=/.test(page.url()) || (await page.locator('.modsel .clear').count())) throw new Error('Clear Filter did not restore the page');
+    for (const width of [1440, 1280, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.waitForTimeout(900);
+      const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      if (over > 0) throw new Error(`Command Center at ${width}px: ${over}px sideways scroll`);
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
+    // the home page map stays flat, without flags and without the switch
+    await page.goto(BASE + '/');
+    await page.locator('#home-map').scrollIntoViewIfNeeded();
+    await page.locator('#home-map canvas').first().waitFor({ timeout: 15000 });
+    if (await page.locator('#home-map .rot, #home-map .pin, #home-map .segs').count()) throw new Error('the home page map changed');
+    await page.evaluate(() => localStorage.removeItem('map_type'));
+    page.off('console', onError);
+    if (errs.length || problems.length) throw new Error(`Command Center map: ${[...errs, ...problems].join('; ')}`);
+    console.log('ok   Command Center: 2D and 3D, six layers, layer and country filter add up and clear, equal heights, no sideways scroll at 1440, 1280 and 390 px; home map unchanged');
+  }
+
   let failed = 0, checked = 0;
   for (const run of RUNS) {
     await page.evaluate((l) => localStorage.setItem('lang', l), run.lang);

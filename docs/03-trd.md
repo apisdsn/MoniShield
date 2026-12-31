@@ -764,6 +764,8 @@ The "comparable" rule and the ▲/▼ text (inv. §2.0) are computed by the fron
 | Endpoint | Parameters | DRD page | Content |
 |---|---|---|---|
 | `GET /api/v1/folders/{folder}/overview` | — | §3.1 Overview | period, errors per hour per service, top 25 messages across services. (KPIs and the service/file table come from `/api/v1/folders/{folder}`; the "HTTP traffic" part from the nginx service endpoint) |
+| `GET /api/v1/folders/{folder}/command-center` | `module` (optional) | Command Center | KPIs, "needs attention", hourly series, the map (as below, each point with `layers: {layer: requests}`) and `path: {total, cells: [[country\|null, layer, module, requests]]}`: the exact counts the page filters |
+| `GET /api/v1/folders/{folder}/request-path` | `module`, `layer`, `country` (optional; `layer` one of `attack limit denied missing error ok`, `country` two letters, else 400) | Command Center filter | `{ips: top 7 [{ip, country, org, n}], findings: latest 8 [{ts, method, path, status, layer, ip, country}]}`; findings are requests outside the `ok` layer (layer `ok` = all findings) |
 | `GET /api/v1/folders/{folder}/map` | `module` (optional) | §3.2 IP Map; map in §3.10 | module list, 6 KPIs, location points, abroad / unlocated counts, first page of flows |
 | `GET /api/v1/trends` | `last` = 14 \| 30 \| 90 \| `all` (default 30) | §3.3 Trends | per folder × service: lines, errors, warnings; nginx total/4xx/5xx; attacks; wrong passwords; resets; 5 business metrics |
 | `GET /api/v1/folders/{folder}/security` | — | §3.4 Security | 8 KPIs, series for 6 charts, material for "Key findings", first page of 5 tables |
@@ -975,6 +977,8 @@ Example `POST /api/v1/admin/users`:
 | `/map/land.geojson` | Natural Earth 50m land | at the first ingest, from the download cache |
 | `/map/borders-country.geojson` | Natural Earth 50m country borders | same |
 | `/map/borders-province-id.geojson` | Indonesian province borders, Natural Earth 10m | same |
+| `/map/countries.geojson` | Natural Earth 50m countries, the ISO alpha-2 code as the only property (tint by requests) | same; a missing file is built at the next ingest, the map works without it |
+| `/flags/<cc>.svg` | Country flags (flag-icons 4x3, MIT), with `/flags/LICENSE.txt` | at image build |
 | `/map/labels.json` | Country / province / regency-city labels (content of `D.labels`) | same |
 | `/fonts/{fontstack}/{range}.pbf` | Map label glyphs for MapLibre, Latin range | committed to the repo (§6.4) |
 
@@ -1124,7 +1128,7 @@ and locations are already handled by the old functions).
 | `maplibre-gl` | map |
 | `@fontsource/outfit`, `@fontsource/jetbrains-mono` | bundled fonts, no Google Fonts (B09) |
 
-**Frontend (build)**: `vite`, `@sveltejs/vite-plugin-svelte`.
+**Frontend (build)**: `vite`, `@sveltejs/vite-plugin-svelte`; `flag-icons` and `swagger-ui-dist` (exact versions), whose files are copied to `dist/`.
 
 Intentionally not used: SvelteKit and router libraries (three URL parameters are handled by `state.js`), i18n libraries
 (two JSON files and one function), UI component libraries, state libraries, Chart.js wrappers.

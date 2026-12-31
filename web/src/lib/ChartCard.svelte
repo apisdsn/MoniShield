@@ -171,7 +171,7 @@
 {/if}
 
 <style>
-  .chart { position: relative; height: 280px; }
+  .chart { position: relative; height: 280px; overflow: hidden; }   /* the canvas keeps its old width until Chart.js redraws it: a narrower screen must not scroll sideways meanwhile */
   .acts { display: flex; gap: 8px; align-items: center; }
   .btn.sm { min-height: 2rem; padding: 0.2rem 0.75rem; font-size: 0.75rem; }
   @media (max-width: 900px) { .btn.sm { min-height: var(--touch); } }

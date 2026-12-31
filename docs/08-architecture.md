@@ -19,6 +19,10 @@ interfaces  ──►  application  ──►  domain
 The domain and application layers import **no third-party package** (no FastAPI, SQLAlchemy, DuckDB, boto3,
 kafka-python). The only files the domain reads are its own bundled rule data (`crs_rules.json`, `capec.json`).
 
+The Command Center's layers of a request are one SQL rule (`derive/steps.layer_sql`): the derive step fills `path_layer`
+(requests per source IP, upstream and layer) and `queries/path.py` reads it, or the raw tables of a folder not derived again yet. The browser
+sums and filters the server's cells in `web/src/pathFlow.js` (pure, `tests/test_path_flow.mjs`).
+
 ## Composition root and `ctx`
 
 `monishield/interfaces/api/app.py` → `wire(state, cfg, env_path)` builds every adapter and service and stores them on
