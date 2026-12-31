@@ -138,7 +138,7 @@ jobs:
     name: Browser smoke test
     needs: tested
     if: needs.tested.outputs.skip != 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04   # the pinned Playwright below has no Chromium build for newer Ubuntu images
     steps:
       - name: Check out the code
         uses: actions/checkout@v6
