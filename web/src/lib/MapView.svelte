@@ -273,15 +273,15 @@
 
   // Views: the presets; the globe's World view shows the whole sphere, centred towards the server's side of the world
   function view() {
-    if (globe && preset === 'world') {
-      const w = box.clientWidth, h = box.clientHeight;
+    const w = box.clientWidth, h = box.clientHeight;
+    if (globe && preset === 'world' && w && h) {
       const a = 0.45 * Math.min(w, h), d = camera(), R = (a * a + a * Math.sqrt(a * a + d * d)) / d;   // the sphere fills 90 % of the shorter side
       return { center: [w < 600 ? 98 : 78, GLOBE_LAT], zoom: Math.log2((R * 2 * Math.PI * Math.cos(GLOBE_LAT * RAD)) / 512) };
     }
     return null;
   }
   function fit(duration = 400) {
-    if (!map) return;
+    if (!map || !box.clientWidth || !box.clientHeight) return;   // hidden (printing): no size to fit into
     userMoved = false;
     const v = view();
     if (v) map.easeTo({ ...v, duration }); else map.fitBounds(PRESETS[preset], { padding: 12, duration });

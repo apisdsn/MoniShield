@@ -37,7 +37,7 @@
       <ul>
         {#each data?.findings || [] as f, i (i)}
           <li>
-            <span class="path" title="{f.method || ''} {f.path}">{f.method || ''} {f.path}</span>
+            <span class="req" title="{f.method || ''} {f.path}">{f.method || ''} {f.path}</span>
             <span class="pill {tone(f.layer)}">{$t(`path.layer.${f.layer}`)}</span>
             <span class="who"><Flag cc={f.country} name={country(f.country)} /><IpCell ip={f.ip} /></span>
             <span class="at" title={f.ts}>{clock(f.ts)} · {f.status ?? '–'}</span>
@@ -65,7 +65,7 @@
   .cell :global(.own) { -webkit-line-clamp: 1; line-clamp: 1; line-height: 16px; }
   .cell :global(.own.open) { -webkit-line-clamp: unset; line-clamp: unset; }
   .found li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 10px 0; }
-  .path { font-family: var(--mono); font-size: 0.8125rem; line-height: 19px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .req { font-family: var(--mono); font-size: 0.8125rem; line-height: 19px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pill { justify-self: end; display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 6px; font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
   .pill.err { color: var(--err); background: color-mix(in srgb, var(--err) 10%, transparent); }
   .pill.warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
