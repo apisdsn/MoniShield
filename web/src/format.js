@@ -146,3 +146,20 @@ const FILLING_SOURCES = ['kafka', 'collector'];
 /** True for the folder of a source that is still filling during the day: few lines are normal there, not a sign of a broken folder.
  *  `today` = the site's date ('YYYY-MM-DD'); a folder dated today or earlier is complete, and so is every S3 folder. */
 export const isFilling = (source, folder, today) => FILLING_SOURCES.includes(source) && FOLDER.test(folder || '') && folder > today;
+
+/** A count in a small label: from 10,000 on shortened ('84.3k' / '84,3 rb', '2.5M' / '2,5 jt'). */
+export function compactNum(n, lang) {
+  if (n === null || n === undefined || n < 10000) return num(n, lang);
+  const big = n >= 999950;
+  const v = (n / (big ? 1e6 : 1e3)).toLocaleString(locale(lang), { maximumFractionDigits: 1 });
+  return v + (lang === 'en' ? (big ? 'M' : 'k') : big ? ' jt' : ' rb');
+}
+
+/** Share of a part in a whole, for a narrow column: '0%', '<0.1%', one decimal under 10 %, else whole. */
+export function share(part, whole, lang) {
+  if (!part || !whole) return '0%';
+  const p = (part / whole) * 100;
+  if (p < 0.1) return `<${(0.1).toLocaleString(locale(lang))}%`;
+  const digits = p < 9.95 ? 1 : 0;
+  return `${p.toLocaleString(locale(lang), { minimumFractionDigits: digits, maximumFractionDigits: digits })}%`;
+}

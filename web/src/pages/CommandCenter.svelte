@@ -5,11 +5,14 @@
      2 hourly charts (requests; 5xx & attacks — different scales, so two charts, not two axes) · flow table.
      Source = log folders (Kafka deferred, Stage 23); refreshed on ingest or "Muat ulang". Changing the module only filters the
      map; map position and zoom are kept. Stage 24 item 9: "Unduh ringkasan (PDF)" = browser print of one landscape A4 page
-     (KPIs, map, attention items) in the light theme; no PDF library on the server. -->
+     (KPIs, map, attention items) in the light theme; no PDF library on the server.
+     Stage 64: one filter (layer, country; in the address) drives the map, the country list, the Path of a Request and the
+     lists of source IPs and latest findings. The numbers come from the server's exact cells (pathFlow.js), so changing the
+     filter only fetches the lists (/request-path). -->
 <script>
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { get } from 'svelte/store';
-  import { lang, t } from '../i18n.js';
+  import { lang, t, countryName } from '../i18n.js';
   import { api } from '../api.js';
   import { theme } from '../theme.js';
   import { num, delta, fLabel, sysName } from '../format.js';
@@ -21,12 +24,17 @@
   import Alert from '../lib/Alert.svelte';
   import ChartCard from '../lib/ChartCard.svelte';
   import FlowMap from '../lib/FlowMap.svelte';
+  import CountryList from '../lib/CountryList.svelte';
+  import PathFlow from '../lib/PathFlow.svelte';
+  import FilterLists from '../lib/FilterLists.svelte';
+  import { LAYERS, OTHER, countryRows, matches, total } from '../pathFlow.js';
   import Note from '../lib/Note.svelte';
   import Skeleton from '../lib/Skeleton.svelte';
   import ErrorState from '../lib/ErrorState.svelte';
   import Icon from '../lib/Icon.svelte';
 
   let { folder, server = null, reloadKey = 0, onready = null } = $props();
+  const STATS = [['source_ips', 'ips'], ['locations', 'locations'], ['countries', 'countries'], ['modules', 'modules'], ['dest_pods', 'pods'], ['requests', 'requests']];
   let data = $state.raw(null), busy = $state(false), error = $state(null), printing = $state(false), printedAt = $state(''), snap = $state('');
   let seq = 0;
   const module = $derived($route.module || null);
@@ -46,7 +54,41 @@
       if (my === seq) { busy = false; onready?.(true); }
     }
   }
-  $effect(() => { void [folder, module, reloadKey]; if (folder) load(); });
+  $effect(() => { void [folder, module, reloadKey]; if (folder) untrack(load); });
+
+  // the map filter (Stage 64)
+  const layer = $derived($route.layer || null), country = $derived($route.country || null);
+  const setFilter = (patch) => go(patch, { replace: true });
+  const cells = $derived(data?.path?.cells || []);
+  const rows = $derived(countryRows(cells, { layer, chosen: country }));
+  const tone = $derived(layer && layer !== 'ok' ? 'err' : 'accent');
+  const shownN = $derived(total(cells, { layer, country, listed: rows.listed }));
+  const what = $derived([layer ? $t(`path.layer.${layer}`) : null, country ? (country === OTHER ? $t('map.other') : $countryName(country)) : null]
+    .filter(Boolean).join(' · ') || $t('cc.all_shown'));
+  // the sentence "Showing {n} requests: {what}" with its two values in bold
+  const sentence = $derived($t(shownN === 1 ? 'cc.showing_one' : 'cc.showing_many', { n: '\u0001', what: '\u0002' }).split(/(\u0001|\u0002)/));
+  // the map's points under the filter: the requests of the layer; places outside the chosen country are dimmed
+  const points = $derived((data?.map?.points || [])
+    .map((p) => ({ ...p, requests: layer ? p.layers?.[layer] || 0 : p.requests, dim: !!country && !matches(p.cc || null, country, rows.listed) }))
+    .filter((p) => p.requests > 0)
+    .sort((a, b) => a.requests - b.requests));
+  const outside = $derived(layer || country ? {
+    abroad: cells.reduce((a, c) => a + ((!layer || c[1] === layer) && c[0] !== null && c[0] !== 'ID' && matches(c[0], country, rows.listed) ? c[3] : 0), 0),
+    unlocated: country ? 0 : cells.reduce((a, c) => a + (c[1] === layer && c[0] === null ? c[3] : 0), 0),
+  } : null);
+
+  let lists = $state.raw(null), listsFailed = $state(false), listSeq = 0;
+  async function loadLists(f, m, l, c) {
+    const my = ++listSeq;
+    listsFailed = false;
+    const q = new URLSearchParams();
+    for (const [k, v] of [['module', m], ['layer', l], ['country', c === OTHER ? null : c]]) if (v) q.set(k, v);
+    try {
+      const j = await api.get(`/api/v1/folders/${encodeURIComponent(f)}/request-path${q.size ? `?${q}` : ''}`);
+      if (my === listSeq) lists = j;
+    } catch { if (my === listSeq) { lists = null; listsFailed = true; } }
+  }
+  $effect(() => { const a = [folder, module, layer, country, reloadKey]; if (a[0]) untrack(() => loadLists(a[0], a[1], a[2], a[3])); });
   // the HTTP cards read the ingress, else the busiest access log of the folder: the card label names the service when it is not the ingress
   const httpSvc = $derived(data?.http_service || null);
   const httpCaption = $derived(httpSvc && httpSvc !== NGINX ? $t('cc.from_svc_sub', { svc: sysName(httpSvc) }) : null);
@@ -135,7 +177,7 @@
     </div>
 
     {#snippet attention()}
-      {#if snap}<figure class="snap"><img src={snap} alt={$t('map.title')} /><figcaption>{$t('map.title')} · {$t('map.lg.sentence', { abroad: num(m.abroad_requests, $lang), unloc: num(m.unlocated_requests, $lang) })} · {$t('map.attr_pre')} MaxMind · GeoNames · Natural Earth</figcaption></figure>{/if}
+      {#if snap}<figure class="snap"><img src={snap} alt={$t('map.title')} /><figcaption>{$t('map.title')} · {$t('map.lg.sentence', { abroad: num(m.abroad_requests, $lang), unloc: num(m.unlocated_requests, $lang) })} · {$t('map.attr_pre')} MaxMind · GeoNames · Natural Earth</figcaption><dl class="mapstats">{#each STATS as [key, lbl]}<div><dt>{$t(`map.kpi.${lbl}`)}</dt><dd>{num(m.kpi[key], $lang)}</dd></div>{/each}</dl></figure>{/if}
       {#if items.length}
         <Alert title={$t('cc.attention')} {items} />
       {:else}
@@ -152,20 +194,35 @@
     {/snippet}
 
     {#if m.available}
+      {#snippet stats()}
+        <dl class="mapstats" aria-label={$t('cc.map_stats')}>
+          {#each STATS as [key, lbl]}
+            <div><dt>{$t(`map.kpi.${lbl}`)}</dt><dd>{num(m.kpi[key], $lang)}</dd></div>
+          {/each}
+        </dl>
+      {/snippet}
+      {#snippet side()}<CountryList data={rows} chosen={country} {tone} onselect={(c) => setFilter({ country: c })} />{/snippet}
+      {#snippet below()}
+        <div class="pathrow no-print">
+          <div class="pathgrid">
+            <PathFlow {cells} {layer} chosen={country} listed={rows.listed} scheme={data.scheme} onfilter={setFilter} />
+            <FilterLists data={lists} failed={listsFailed} {layer} other={country === OTHER} />
+          </div>
+        </div>
+        {@render attention()}
+      {/snippet}
       <div class="modsel">
         <label for="map-mod" class="sr-only">{$t('map.module')}</label>
         <select id="map-mod" class="no-print" value={module ?? ''} onchange={(e) => go({ module: e.currentTarget.value || null })}>
           <option value="">{$t('map.all_modules')}</option>
           {#each m.modules as x}<option value={x}>{x}</option>{/each}
         </select>
-        <dl class="mapstats" aria-label={$t('cc.map_stats')}>
-          {#each [['source_ips', 'ips'], ['locations', 'locations'], ['countries', 'countries'], ['modules', 'modules'], ['dest_pods', 'pods'], ['requests', 'requests']] as [key, lbl]}
-            <div><dt>{$t(`map.kpi.${lbl}`)}</dt><dd>{num(m.kpi[key], $lang)}</dd></div>
-          {/each}
-        </dl>
+        <p class="showing no-print" aria-live="polite">{#each sentence as part}{#if part === '\u0001'}<b class="num shown">{num(shownN, $lang)}</b>{:else if part === '\u0002'}<b>{what}</b>{:else}{part}{/if}{/each}</p>
+        {#if layer || country}<button type="button" class="btn clear no-print" onclick={() => setFilter({ layer: null, country: null })}><Icon name="close" size={16} />{$t('cc.clear_filter')}</button>{/if}
       </div>
       <div class="grid">
-        <FlowMap data={m} {folder} module={m.module} {server} aside={attention} tall />
+        <FlowMap data={m} {folder} module={m.module} {server} {side} {below} {stats} {points} {country} {tone} {outside} filtered={!!(layer || country)} countsOnly={!!layer}
+          onselect={(c) => setFilter({ country: c })} />
       </div>
     {:else}
       <div class="grid">{@render attention()}</div>
@@ -183,7 +240,10 @@
   .ccbar .btn { display: inline-flex; align-items: center; gap: 6px; }
   .small { font-size: 0.75rem; }
   .modsel { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; margin-bottom: 14px; }
-  .modsel select { min-width: 220px; max-width: 100%; }
+  .modsel select { min-width: 220px; max-width: 100%; height: 44px; }
+  .showing { margin: 0; color: var(--muted); line-height: 20px; }
+  .showing b { color: var(--fg); font-weight: 600; }
+  .clear { height: 44px; }
   .mapstats { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; font-size: 0.8125rem; }
   .mapstats div { display: flex; gap: 6px; align-items: baseline; }
   .mapstats dt { color: var(--muted); }
@@ -191,6 +251,9 @@
   .calm h2 { font-size: 0.9375rem; font-weight: 600; color: var(--heading); margin: 0 0 8px; }
   .calm p { margin: 0; font-size: 0.8125rem; }
   .hourly { margin-top: 0; }
+  .pathrow { container-type: inline-size; }
+  .pathgrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-items: stretch; }
+  @container (min-width: 900px) { .pathgrid { grid-template-columns: minmax(0, 1fr) 400px; } }
   .print-only { display: none; }
   .printing :global(.mapwrap.tall) { height: 300px; min-height: 0; }   /* while preparing to print: the map is redrawn shorter */
   .snap { display: none; }
@@ -207,7 +270,7 @@
     :global(header.top) { position: static !important; box-shadow: none !important; margin: 0 0 4px !important; padding: 6px 10px !important; }
     .content { zoom: 0.7; }
     .content :global(.fm) { display: none !important; }   /* the interactive map is replaced by its image (.snap) */
-    .content :global(.side-row) { grid-template-columns: minmax(0, 1fr) !important; gap: 8px !important; }
+    .content :global(.below) { gap: 8px !important; }
     .snap { display: block; margin: 0; }
     .snap img { width: 100%; height: auto; max-height: 300px; object-fit: contain; display: block; border-radius: 10px; border: 1px solid #d5dbe1; }
     .snap figcaption { font-size: 0.75rem; color: #555; margin-top: 4px; }

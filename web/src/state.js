@@ -1,5 +1,6 @@
 // Tab, folder, and map module <-> address (DRD §1.3, U1). Clean English paths (owner request 2026-10-12):
 //   /<tab>?folder=YYYY-MM-DD&module=<module>#search=<text>   tabs: TABS below
+//   /command-center?…&layer=<layer>&country=<cc>   the map filter (Stage 64); another folder or source starts without it
 // ?source=kafka or ?source=collector shows that data source (own database); no ?source = S3. It stays when moving between pages.
 //   /services/<name>?folder=…   one service        /ips?folder=…#ip=<ip>   IP profile (the IP is kept in `service`)
 // Personal data (an IP, a search text) goes after "#" (owner request 2026-10-30): browsers never send that part to a
@@ -19,6 +20,7 @@
 // Language and theme are NOT in the address (per browser).
 import { writable, get } from 'svelte/store';
 import { setSource } from './api.js';
+import { LAYERS } from './pathFlow.js';
 
 export const TABS = ['overview', 'command-center', 'trends', 'security', 'root-causes', 'availability', 'pods', 'business', 'tracing', 'raw-logs', 'servers'];
 export const ADMIN = ['admin/users', 'admin/ingest', 'collectors', 'admin/log-formats', 'admin/analysis'];
@@ -53,16 +55,21 @@ export function parse(address) {
   else if (tab.startsWith('ips/')) { service = tab.slice(4); tab = 'ip'; }          // old address: rewritten by canonical()
   else if (tab.startsWith('services/')) { service = tab.slice(9); tab = 'service'; }
   else if (!TABS.includes(tab) && !ADMIN.includes(tab) && !DIALOGS.includes(tab)) tab = 'overview';   // unknown address
-  return { tab, service, folder: q.get('folder') || null, module: q.get('module') || null, q: f.get('search') || q.get('search') || null, pod: tab === 'raw-logs' ? f.get('pod') || null : null, svc: tab === 'raw-logs' ? f.get('svc') || null : null,
+  const filter = {};   // only when set, and only on the Command Center
+  if (tab === 'command-center' && LAYERS.includes(q.get('layer'))) filter.layer = q.get('layer');
+  if (tab === 'command-center' && /^[A-Z]{2}$/.test(q.get('country') || '')) filter.country = q.get('country');
+  return { ...filter, tab, service, folder: q.get('folder') || null, module: q.get('module') || null, q: f.get('search') || q.get('search') || null, pod: tab === 'raw-logs' ? f.get('pod') || null : null, svc: tab === 'raw-logs' ? f.get('svc') || null : null,
            source: SOURCES.includes(q.get('source')) ? q.get('source') : 's3' };
 }
 
-export function build({ tab, service, folder, module, q = null, pod = null, svc = null, source }) {
+export function build({ tab, service, folder, module, layer = null, country = null, q = null, pod = null, svc = null, source }) {
   if (tab === 'home') return '/';
   const path = tab === 'service' ? `services/${encodeURIComponent(service)}` : tab === 'ip' ? 'ips' : tab;
   const qs = new URLSearchParams(), hs = new URLSearchParams();
   if (folder) qs.set('folder', folder);   // also in Trends and admin screens: the folder is kept when returning to a data page
   if (module && tab === 'command-center') qs.set('module', module);
+  if (layer && tab === 'command-center') qs.set('layer', layer);
+  if (country && tab === 'command-center') qs.set('country', country);
   const src = source ?? get(route).source;
   if (src !== 's3' && SOURCES.includes(src)) qs.set('source', src);   // links inside the page keep the data source
   if (tab === 'ip' && service) hs.set('ip', service);   // personal data: after "#", never sent to a server
@@ -90,7 +97,9 @@ route.subscribe((r) => setSource(r.source));   // the API client follows the add
 
 /** Navigate: adds to history (the back button works). replace=true for automatic corrections (missing folder, etc.). */
 export function go(patch, { replace = false } = {}) {
-  const next = { ...get(route), ...patch };
+  const now = get(route), next = { ...now, ...patch };
+  const moved = (patch.source && patch.source !== now.source) || ('folder' in patch && now.folder && patch.folder !== now.folder);
+  if (moved) { next.layer = null; next.country = null; }   // the filter is about one folder of one source
   if (patch.tab && patch.tab !== 'service' && patch.tab !== 'ip') next.service = null;
   if (patch.tab && !('q' in patch)) next.q = null;
   if (patch.tab && !('pod' in patch)) next.pod = null;
