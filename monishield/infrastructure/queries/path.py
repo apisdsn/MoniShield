@@ -7,8 +7,7 @@ address that can be drawn (same as the map's points); NULL = internal network or
 """
 from monishield.domain import timezone
 from monishield.infrastructure.derive.steps import LAYER_SOURCES, layer_sql
-from monishield.infrastructure.queries.sql import ip_cell, reject
-from .map import MOD
+from monishield.infrastructure.queries.sql import MOD, ip_cell, reject
 
 LAYERS = ('attack', 'limit', 'denied', 'missing', 'error', 'ok')
 FINDINGS = LAYERS[:-1]

@@ -8,6 +8,7 @@ Starting with this repo, every commit uses [Conventional Commits](https://www.co
 
 ### Added
 - **Command Center map in 2D or 3D, with country flags, and the Path of a Request** (stage 64): a globe that turns slowly in the World view, flag labels and a tint per country, a country list, the layers a request ends in (attack, limit, denied, not found, server error, answered), source IPs and latest findings, and one layer / country filter in the address (`path` in `GET /api/v1/folders/{folder}/command-center`, new `GET /api/v1/folders/{folder}/request-path`, `countries.geojson` from the next ingest). Existing numbers are unchanged; the home page map stays as it was.
+- **Module names keep a container's replica number** (stage 64): only a port (2 to 5 digits, `ns-svc-8080`) is dropped from an upstream, so `web-1` stays `web-1` in the map, the flows table, the live map and its service page, which now shows its map.
 
 ### Changed
 - **Servers containers table**: every row has one height (names and images stay on one line with an ellipsis and the full text in the title; Memory and Network never wrap), and a container with no log lines in today's collector folder shows "No log lines today" instead of the Raw Logs link (`logs_today` in the `POST /api/v1/servers/host` answer). The page title no longer shows a focus ring after a page change.

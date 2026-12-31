@@ -4,11 +4,12 @@ import dataclasses, datetime, json, re, types
 import pytest
 from fastapi.testclient import TestClient
 
+from monishield.application import live_map
 from monishield.domain import accounts
 from monishield.domain.errors import Fail
 from monishield.infrastructure import config, db, refdata
 from monishield.infrastructure.derive import statements, steps
-from monishield.infrastructure.queries import command as q_command, map as q_map, path as q_path
+from monishield.infrastructure.queries import command as q_command, map as q_map, path as q_path, service as q_service
 from monishield.interfaces.api import app as appmod
 from test_api import B, admin, as_user, cfg, client, error_code, make_user  # noqa: F401  (fixtures)
 
@@ -17,10 +18,10 @@ T0 = datetime.datetime(2026, 10, 11, 1, 0, 0)
 CRS, LEGACY = types.SimpleNamespace(attack_rules='crs'), types.SimpleNamespace(attack_rules='legacy')
 JAKARTA, AMSTERDAM, NOWHERE, PRIVATE, NO_COUNTRY = '192.0.2.10', '203.0.113.24', '198.51.100.9', '10.0.0.5', '198.51.100.77'
 # ip, upstream, status, flagged by CRS, flagged by the old rules
-NGINX = [(JAKARTA, 'orders-7', 200, False, False), (JAKARTA, 'orders-8', 302, False, False), (JAKARTA, 'auth', 401, False, False),
-         (AMSTERDAM, 'orders-7', 404, True, False), (AMSTERDAM, 'auth', 403, False, True), (AMSTERDAM, '-', 429, False, False),
-         (NOWHERE, 'orders-7', 502, False, False), (PRIVATE, 'auth', 418, False, False)]
-HTTP = [(AMSTERDAM, None, 500, True), (NO_COUNTRY, 'shop-2', None, False)]
+NGINX = [(JAKARTA, 'orders-8080', 200, False, False), (JAKARTA, 'orders-8081', 302, False, False), (JAKARTA, 'auth', 401, False, False),
+         (AMSTERDAM, 'orders-8080', 404, True, False), (AMSTERDAM, 'auth', 403, False, True), (AMSTERDAM, '-', 429, False, False),
+         (NOWHERE, 'orders-8080', 502, False, False), (PRIVATE, 'auth', 418, False, False)]
+HTTP = [(AMSTERDAM, None, 500, True), (NO_COUNTRY, 'shop-3000', None, False)]
 
 
 @pytest.fixture
@@ -97,7 +98,7 @@ def test_module_filter(con):
 def test_collector_folder_without_an_ingress_log(con):
     fill(con, nginx=[])
     path, _points = q_path.breakdown(con.cursor(), FOLDER, True)
-    assert path['total'] == 2 and {c[2] for c in path['cells']} == {'web', 'shop'}   # the upstream without its number, else the service
+    assert path['total'] == 2 and {c[2] for c in path['cells']} == {'web-1', 'shop'}   # the upstream without its port, else the service
 
 
 def test_request_path_lists(con):
@@ -184,3 +185,28 @@ def test_a_missing_country_file_is_built_but_the_old_map_stays_ready(tmp_path):
     for f in refdata.MAP_FILES: (tmp_path / 'data' / 'map' / f).write_text('{}')
     assert refdata.map_ready(cfg) and not refdata.map_complete(cfg)
     assert 'countries.geojson' not in refdata.build_map_files(cfg, offline=True) and refdata.map_ready(cfg)   # nothing to build it from: no error
+
+
+# Module names: a port is dropped, the replica number of a container is not
+def test_module_names_keep_the_replica_number_and_drop_the_port(con):
+    fill(con, nginx=[(JAKARTA, 'ns-svc-8080', 200, False, False)], http=[(AMSTERDAM, None, 200, False)])
+    con.execute("INSERT INTO agg_service (folder, service, lines, requests) VALUES (?, 'web-1', 1, 1)", [FOLDER])
+    cur = con.cursor()
+    names = ['ns-svc', 'web-1']
+    assert q_map.ipmap(cur, FOLDER)['modules'] == names
+    assert sorted({c[2] for c in q_path.breakdown(cur, FOLDER, True)[0]['cells']}) == names
+    assert sorted(r['module'] for r in q_map.ipmap(cur, FOLDER)['tables']['flows']['rows']) == names
+    # the service page of the container has its map
+    assert q_service.service_page(cur, FOLDER, 'web-1')['has_flows'] is True
+    assert q_map.ipmap(cur, FOLDER, 'web-1')['kpi']['requests'] == 1
+
+
+def test_live_stream_names_modules_like_the_map(monkeypatch):
+    place = (-6.2, 106.8, 'Jakarta', 'ID')
+    hub = live_map.LiveHub(types.SimpleNamespace())
+    monkeypatch.setattr(hub, 'locate', lambda ip: place)
+    clock = [100.0]
+    monkeypatch.setattr(live_map.time, 'time', lambda: clock[0])
+    for module in ('monishield-https-1', 'ns-svc-8080', None): hub.add(JAKARTA, module)
+    clock[0] = 101.0
+    assert sorted(p[3] for p in hub.since(0)[1]) == ['-', 'monishield-https-1', 'ns-svc']

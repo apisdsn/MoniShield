@@ -1,8 +1,7 @@
 """Service page (TRD §5.3)."""
 
 from monishield.domain import log_formats, parse, services as profile
-from monishield.infrastructure.queries.sql import H, _all, _no, reject
-from .map import MOD
+from monishield.infrastructure.queries.sql import MOD, H, _all, _no, reject
 from .tables import NG, first
 
 

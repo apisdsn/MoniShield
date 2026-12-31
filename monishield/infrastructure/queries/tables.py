@@ -8,7 +8,7 @@ import dataclasses, re
 
 
 from monishield.domain import log_formats, services as profile, timezone
-from monishield.infrastructure.queries.sql import ip_cell, reject
+from monishield.infrastructure.queries.sql import MOD, ip_cell, reject
 
 NG = 'nginx-ingress-controller'
 MAX_LIMIT, MAX_Q = 500, 200
@@ -60,8 +60,8 @@ TABLES = {
                          WHERE folder = $f AND (CAST($s AS VARCHAR) IS NULL OR service = $s)""", 40, 'n DESC, service, msg_key',
                       ('service', 'msg_key'), ('service', 'level', 'msg_key', 'n')),
     # the top 3 pods are listed for the rows of the page only (`extra`): listing them for every pair was most of the page's time
-    'flows': Table("""SELECT ip AS src, upstream, regexp_replace(upstream, '-\\d+$', '') AS module, sum(n) AS requests
-                      FROM agg_flow WHERE folder = $f AND (CAST($m AS VARCHAR) IS NULL OR regexp_replace(upstream, '-\\d+$', '') = $m)
+    'flows': Table(f"""SELECT ip AS src, upstream, {MOD} AS module, sum(n) AS requests
+                      FROM agg_flow WHERE folder = $f AND (CAST($m AS VARCHAR) IS NULL OR {MOD} = $m)
                       GROUP BY ip, upstream""", 100, 'requests DESC, src, upstream', ('src', 'module', '_city', '_region', '_country'),
                    ('src', 'module', 'requests'), ip='src', fix=_flow,
                    extra=('pods', """SELECT f.ip AS src, f.upstream, list(struct_pack(pod := f.pod, n := f.n) ORDER BY f.n DESC, f.pod)[:3] AS pods
