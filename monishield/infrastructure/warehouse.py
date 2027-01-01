@@ -1,6 +1,6 @@
 """DuckDB data warehouse (Warehouse port adapter for the application layer). ONE connection owned by the server process (TRD K1);
 each operation opens its own cursor. Page queries (read side) live in monishield/infrastructure/queries/."""
-import contextlib, datetime, json
+import contextlib, datetime, json, threading
 
 from monishield.domain.errors import Busy
 from monishield.infrastructure import db, ingest
@@ -10,6 +10,19 @@ from monishield.infrastructure.queries import command
 class DuckWarehouse:
     def __init__(self, ctx):
         self.ctx = ctx   # the connection (ctx.con) is only opened when the server starts
+        self.version, self.writing, self._mark = 0, 0, threading.Lock()   # kept page answers (interfaces/api/answers.py)
+
+    @contextlib.contextmanager
+    def _writes(self):
+        """Around every change of the data: `writing` while it runs, a new `version` after it, also when it fails."""
+        with self._mark: self.writing += 1
+        try: yield
+        finally:
+            with self._mark: self.writing, self.version = self.writing - 1, self.version + 1
+
+    def stamp(self):
+        """The version of the data, or None while something is being written."""
+        with self._mark: return None if self.writing else self.version
 
     @contextlib.contextmanager
     def _cur(self):
@@ -20,7 +33,7 @@ class DuckWarehouse:
     # Ingest
     def ingest(self, folder=None, force=False, progress=None):
         """-> ingest summary. Another ingest running -> Busy."""
-        with self._cur() as cur:
+        with self._writes(), self._cur() as cur:
             try: return ingest.run(self.ctx.cfg, cur, folder=folder, force=force, progress=progress, wait=1800)
             except ingest.Busy: raise Busy('Another ingest is running.') from None
 
@@ -44,10 +57,10 @@ class DuckWarehouse:
         finally: ingest._lock.release()
 
     def derive_all(self, folder=None):
-        with self._cur() as cur: return ingest.derive_all(cur, folder)
+        with self._writes(), self._cur() as cur: return ingest.derive_all(cur, folder)
 
     def forget(self, folder):
-        with self._cur() as cur: return ingest.forget(cur, folder)
+        with self._writes(), self._cur() as cur: return ingest.forget(cur, folder)
 
     # Folder
     def last_run(self):
@@ -85,12 +98,12 @@ class DuckWarehouse:
         return rows, ign
 
     def ignore(self, folder, by):
-        with self._cur() as cur:
+        with self._writes(), self._cur() as cur:
             cur.execute('INSERT OR REPLACE INTO folder_ignored VALUES (?, ?, ?)', [folder, by, datetime.datetime.now(datetime.UTC).replace(tzinfo=None)])
 
     def unignore(self, folder):
         """-> False when the folder is not currently ignored."""
-        with self._cur() as cur:
+        with self._writes(), self._cur() as cur:
             if not cur.execute('SELECT 1 FROM folder_ignored WHERE ignored_folder = ?', [folder]).fetchone(): return False
             cur.execute('DELETE FROM folder_ignored WHERE ignored_folder = ?', [folder])
         return True

@@ -1,7 +1,8 @@
 // Encrypted request/response bodies (server side: monishield/interfaces/api/wire.py). Once per page load the browser agrees
 // on an AES-256-GCM key with the server (ECDH P-256 + HKDF-SHA256, WebCrypto; the private key never leaves this tab).
 // Each body = 12-byte nonce + ciphertext, bound to "req|resp METHOD /path". Without WebCrypto (plain http on a LAN
-// address) or when the server turned it off (S4_API_ENCRYPTION=false), requests stay plain JSON.
+// address) or when the server turned it off (S4_API_ENCRYPTION=false), requests stay plain JSON. Large data answers are
+// gzipped before they are encrypted, when this browser asks for it (the proxy cannot compress an encrypted body).
 // Scope: this keeps JSON bodies out of the network panel and passive proxy/CDN logs only. The handshake is not
 // authenticated, so an active man in the middle can swap keys or answer {enabled: false} to downgrade to plain JSON;
 // the tab (user, extensions, XSS) and the server always see plain data; URLs, headers, cookies and non-JSON responses
@@ -56,8 +57,10 @@ export async function seal(k, method, path, text) {
   return out;
 }
 
-export async function open(k, method, path, buf) {
+/** `zipped`: the server gzipped the body before encrypting it (answer header X-MS-Zip). */
+export async function open(k, method, path, buf, zipped = false) {
   const u8 = new Uint8Array(buf);
   const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u8.slice(0, 12), additionalData: aad('resp', method, path) }, k.key, u8.slice(12));
-  return JSON.parse(new TextDecoder().decode(pt));
+  if (!zipped) return JSON.parse(new TextDecoder().decode(pt));
+  return new Response(new Blob([pt]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
 }

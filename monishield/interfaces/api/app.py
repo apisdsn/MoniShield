@@ -17,7 +17,7 @@ from monishield.application import account_service, alert_service, collector_fee
 from monishield.domain import analysis, config_model, detect, log_formats, services, timezone
 from monishield.infrastructure import auth as authmod, backup, collector_inbox, config, db, envfile, geo_lookup, importer, inbox, kafka_client, letter, analysis_file, log_format_file, log_lines, logfolders, mailer, metrics_store, notify_channels, refdata, uploads, warehouse, wirecrypto
 from monishield.domain.errors import Fail
-from monishield.interfaces.api import admin, collector_install, collector_logs, collectors, config_api, docs, home_meta, kafka, log_formats as log_formats_api, analysis as analysis_api, meta, notify, pages, servers, session, upload, users, versioning, wire as payload
+from monishield.interfaces.api import admin, answers, collector_install, collector_logs, collectors, config_api, docs, home_meta, kafka, log_formats as log_formats_api, analysis as analysis_api, meta, notify, pages, servers, session, upload, users, versioning, wire as payload
 from .common import ROLE_DEPS, FailureLimiter, RateWindow, Slots
 
 WORKERS = 1  # a constant, not configuration (TRD §7.2)
@@ -93,6 +93,7 @@ def wire(state, cfg, env_path):
     analysis.use(config.analysis_settings(cfg))   # what the analysis pages read (analysis.toml)
     state.env = envfile.EnvStore(env_path)
     state.warehouse = warehouse.DuckWarehouse(state)
+    state.answers = answers.Answers(state)   # page answers kept until the data or the settings change
     state.logfolders = logfolders.LogFolders(cfg)
     state.logformats = log_format_file.LogFormatFile(cfg.log_formats_file or os.path.join(cfg.state_dir, 'log-formats.toml'))   # the Log Formats page writes it
     state.analysisfile = analysis_file.AnalysisFile(cfg.analysis_file or os.path.join(cfg.state_dir, 'analysis.toml'))   # the Analysis Settings page writes it

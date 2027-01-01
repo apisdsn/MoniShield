@@ -317,6 +317,16 @@ more requests, the more frequent the particles. The ❚❚/▶ button in the map
 the system asks for reduced motion). With Kafka, every new nginx-ingress request also sends one pulse to the page as a
 `monishield:map-pulse` `{lat, lon, n}` event (see `web/src/lib/mapFlow.js`), shown with the **LIVE** badge. The same happens in the **Collector** source for the access lines of services whose log-formats rule is an HTTP access log (for example `caddy-json` for MoniShield's own Caddy), see `docs/12-collector.md`, "Live map".
 
+### The Security tables
+
+Each row has one height and each cell shows one value, the most important one (the most severe category or flag, the
+most frequent status code, the first address). **+N** says how many more there are and opens the row's details, on the
+matching tab; so do an endpoint and a User-Agent in *Attack Source IPs*. The dialog has the facts of the row, one tab per
+list (CRS Rules, Statuses, Upstreams with the full URL, Source IPs, failed and successful addresses, flags, accounts
+tried), a filter for long lists and **Copy All**. A dangerous endpoint that was answered with 2xx shows that code first
+with a warning sign: check the response size in its details. An address opens its IP profile. The tables show 50 rows
+first (5 on a phone); **Show Next** adds more, and the filter and sorting work on all rows.
+
 ### Block list
 
 Security → **Block list…** → nginx format (`deny`), ingress-nginx (`denylist-source-range`), or
@@ -596,6 +606,10 @@ panel or in proxy and CDN logs that record bodies (passive readers):
 2. Every JSON request body and response is `nonce + ciphertext`, bound to the method and path, marked with the header
    `X-MS-Enc`. A body cannot be replayed on another endpoint.
 3. After a server restart the old keys are gone; the page agrees on a new key and repeats the request by itself.
+
+An encrypted body cannot be compressed by the proxy, so the browser asks (`X-MS-Zip: gzip`) for data answers of 1 KB or more to be
+compressed before they are encrypted. Raw Logs and answers about sign-in, users, collectors and configuration are never compressed, because the
+size of a compressed body can tell something about secrets in it.
 
 Cost: about 0.1 ms per page load for the key exchange and about 0.1 ms per 200 KB response.
 

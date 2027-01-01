@@ -38,6 +38,7 @@ async function request(method, path, body, retried = false) {
   const k = await wireKey();   // encrypted bodies when the server agreed on a key (wire.js)
   if (k) {
     headers['X-MS-Enc'] = k.kid;
+    if (typeof DecompressionStream !== 'undefined') headers['X-MS-Zip'] = 'gzip';
     if (payload !== undefined) { payload = await seal(k, method, path, payload); headers['Content-Type'] = 'application/octet-stream'; }
   } else if (payload !== undefined) headers['Content-Type'] = 'application/json';
   let r;
@@ -49,7 +50,7 @@ async function request(method, path, body, retried = false) {
   }
   if (get(offline)) stopRetry();
   let data = null;
-  try { data = k && r.headers.get('X-MS-Enc') ? await open(k, method, path, await r.arrayBuffer()) : await r.json(); } catch { /* not JSON */ }
+  try { data = k && r.headers.get('X-MS-Enc') ? await open(k, method, path, await r.arrayBuffer(), r.headers.get('X-MS-Zip') === 'gzip') : await r.json(); } catch { /* not JSON */ }
   if (r.ok) { lastActivity.set(Date.now()); return data; }
   const err = data?.error || {};
   if (k && !retried && (err.code === 'enc_key_unknown' || err.code === 'enc_invalid')) { forget(); return request(method, path, body, true); }

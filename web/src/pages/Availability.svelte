@@ -132,4 +132,5 @@
 <style>
   .content { transition: opacity 0.15s; }
   .content.dim { opacity: 0.6; }
+  .content :global(.small) { font-size: 0.75rem; }
 </style>
