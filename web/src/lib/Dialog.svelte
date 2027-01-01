@@ -1,13 +1,13 @@
 <!-- Modal dialog (DRD §3.11): the browser's built-in <dialog> with showModal(), so content behind it cannot be
      focused (focus trapped inside), Esc closes, and the title becomes the accessible name. Focus returns to the element
      that opened it. Full screen on phones (≤ 560 px). open = $bindable; onclose is called every time it closes.
-     wide = up to 860 px (configuration forms with several columns). -->
+     wide = up to 860 px (configuration forms with several columns). subtitle = a muted line under the title. -->
 <script>
   import { tick } from 'svelte';
   import { t } from '../i18n.js';
   import Icon from './Icon.svelte';
   import { restoreFocus } from './focus.js';
-  let { open = $bindable(false), title, onclose = null, returnFocus = null, children, footer = null, wide = false } = $props();   // returnFocus: fallback when the trigger is already gone from the page
+  let { open = $bindable(false), title, onclose = null, returnFocus = null, children, footer = null, wide = false, subtitle = null } = $props();   // returnFocus: fallback when the trigger is already gone from the page
   let el = $state(), trigger = null;
   const id = `dlg-${Math.random().toString(36).slice(2, 8)}`;
 
@@ -16,7 +16,7 @@
     if (open && !el.open) {
       trigger = document.activeElement;
       el.showModal();
-      tick().then(() => (el.querySelector('[autofocus], input:not([disabled]), select, textarea, button:not(.x)') || el).focus());
+      tick().then(() => (el.querySelector('[data-autofocus]') || el.querySelector('[autofocus], input:not([disabled]), select, textarea, button:not(.x)') || el).focus());
     } else if (!open && el.open) el.close();
   });
   function closed() {
@@ -29,7 +29,7 @@
 
 <dialog bind:this={el} class="dlg card" class:wide aria-labelledby={id} onclose={closed}>
   <header>
-    <h2 {id}>{title}</h2>
+    {#if subtitle}<div class="ttl"><h2 {id}>{title}</h2><p class="muted">{subtitle}</p></div>{:else}<h2 {id}>{title}</h2>{/if}
     <button type="button" class="icon-btn x" aria-label={$t('action.close')} title={$t('action.close')} onclick={() => (open = false)}><Icon name="close" size={18} /></button>
   </header>
   <div class="body">{@render children?.()}</div>
@@ -52,6 +52,9 @@
   .dlg::backdrop { background: rgba(3, 7, 10, 0.62); }
   header { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 20px 6px; }
   .dlg h2 { font-size: 1.0625rem; font-weight: 600; color: var(--heading); text-transform: none; }   /* title contains the user name: as is */
+  .ttl { flex: 1 1 0; min-width: 0; }
+  .ttl h2 { overflow-wrap: anywhere; line-height: 1.5; max-height: 6em; overflow-y: auto; }   /* a long address as title: wraps, then scrolls */
+  .ttl p { margin: 2px 0 0; font-size: 0.8125rem; }
   .body {
     flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
     padding: 6px 14px 14px 20px; margin: 0 6px 6px 0;   /* 14 + 6 = the 20 px edge of the header; the bar ends above the corner */

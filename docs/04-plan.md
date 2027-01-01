@@ -1596,3 +1596,41 @@ Measured in headless Chromium with software WebGL, 757 source IPs, 1440x900 (pes
 | layer click / Clear Filter / calendar, camera still | 286 / 286 / 251 ms | 18 / 21 / 22 ms |
 | first script, gzip (map library excluded) | 353 KB | 135 KB |
 
+
+## Stage 67 — Faster page answers (done, 2026-12-31)
+
+The answers are the same JSON; performance work only.
+
+- **No look-ups for a missing pandas** (`infrastructure/db.py`): without pandas installed DuckDB looked for it on disk for every bound parameter (6,800 look-ups in one Security query, 217 ms -> 45 ms without).
+- **Security findings** (`queries/security.py`): Log4Shell rows are told apart by their rules instead of comparing each row with a list.
+- **Kept answers** (`interfaces/api/answers.py`): overview, command center, request path, map, trends, security, root causes, availability, pods, business, tracing and service pages keep their encoded answer until the data (`DuckWarehouse.stamp`) or the settings change. At most 32 MB, least recently used first out; concurrent requests for a missing answer compute it once. Not kept: containers (uses the current time), IP profile, search, tables, Raw Logs, downloads.
+- **Compress before encrypting** (`interfaces/api/wire.py`, `web/src/wire.js`): an encrypted body cannot be compressed by Caddy, so data reads of 1 KB or more are gzipped first when the browser asks (`X-MS-Zip: gzip`). Never Raw Logs or answers that can carry secrets.
+
+Tests: `tests/test_answers.py`, `tests/test_wire.py`, `tests/test_wire_browser.mjs`.
+
+Measured on synthetic data, 1 million lines per day, 4 cores:
+
+| Page | before | first time | from then on |
+|---|---|---|---|
+| Security, time | 836 ms | 436 ms | about 8 ms |
+| Command Center, time | 305 ms | 305 ms | about 6 ms |
+| Five users at once | 6.5 requests/s | | 157 requests/s |
+| Security, encrypted answer | 586 KB | about 90 KB | about 90 KB |
+
+## Stage 68 — Light Security tables (done, 2026-12-31)
+
+One account row listed up to 62 full address cells, so the page had 78,000 elements. Only the five tables changed.
+
+- **Compact mode of the table** (`lib/DataTable.svelte`, `lib/CompactRows.svelte`): same filter, sort and loading; rows of one height (64 px) with one value per cell and a "+N" button, a list of label / value lines on phones, 50 rows first (5 on phones).
+- **Row details** (`lib/RowDetails.svelte`): one dialog per table with the facts of the row, a tab per list, a filter, at most 100 entries at a time and Copy All.
+- **Pure logic** (`web/src/securityRows.js`): which status or flag comes first (a 2xx answer of a dangerous endpoint before the most frequent code), tabs of a row.
+- **Page answer** (`queries/security.py`): 50 rows per table.
+
+Tests: `tests/test_security_rows.mjs`, `tests/test_answers.py`, `tools/smoke_browser.cjs`.
+
+Measured in Chromium on synthetic data, 1 million lines per day, CPU slowed 4 times:
+
+| Security page | before | after |
+|---|---|---|
+| elements on the page | 77,692 | 6,962 |
+| drawn after the answer arrived | 7.0 s | 1.1 s |

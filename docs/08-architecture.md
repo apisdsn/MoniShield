@@ -37,6 +37,10 @@ In the browser (stage 66):
   that adds its own stylesheet is imported at module level (`<script module>`), or its listeners keep a component in memory.
 - **Caching** (`interfaces/api/app.py`): `/assets` (hashed names) `immutable`; map files, flags and fonts a day; the page `no-cache`.
 
+- **Page answers are kept** (`interfaces/api/answers.py`) until the data (`DuckWarehouse.stamp`: every method that writes runs inside
+  `_writes()`) or the settings change. A page may use `kept` in `pages.py` only when its answer depends on nothing but the source's
+  database, the settings named in `Answers._settings` and the parameters in its key: not on the user, the time or a file.
+
 ## Composition root and `ctx`
 
 `monishield/interfaces/api/app.py` → `wire(state, cfg, env_path)` builds every adapter and service and stores them on
@@ -59,7 +63,7 @@ FastAPI's `app.state`. Application services receive that object as `ctx` and onl
 | `mailer` | Mailer | `infrastructure/mailer.Mailer` (letters from `domain/letters.py`, rendered by `infrastructure/letter.py`) |
 | `ingest`, `imports`, `alerts`, `kafka`, `retention`, `resets`, `emails` | services | `application/*_service.py` (`resets` = `password_service.PasswordResets`, `emails` = `account_service.EmailChanges`) |
 | `metrics_feed` | service | `application/metrics_feed.MetricsFeed` (receives collector metrics through the `metrics` port) |
-| `wire` | (interfaces only) | `infrastructure/wirecrypto.WireCrypto`, used by the `interfaces/api/wire.py` middleware for encrypted API bodies |
+| `wire` | (interfaces only) | `infrastructure/wirecrypto.WireCrypto`, used by the `interfaces/api/wire.py` middleware for encrypted API bodies (large data answers gzipped before encryption) |
 
 Tests build the same graph through `create_app(cfg)`; a service can also be tested with a hand-made `ctx` holding fakes
 (see `tests/test_kafka.py`, which drives `KafkaFeed` without a broker).
@@ -154,7 +158,7 @@ monishield/
                    logfiles.py logfolders.py notify_channels.py queries/ refdata.py schema.sql uploads.py warehouse.py
                    wirecrypto.py letter.py mailer.py assets/logo.png
   interfaces/      api/ (app.py common.py pages.py admin.py config_api.py kafka.py notify.py upload.py session.py
-                   users.py meta.py docs.py wire.py)   cli.py
+                   users.py meta.py docs.py wire.py answers.py)   cli.py
 ```
 
 The CLI (`interfaces/cli.py`) is a second composition root for offline maintenance (ingest, derive, forget, import

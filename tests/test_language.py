@@ -13,7 +13,7 @@ ALLOWED = {
     # old Indonesian values read and converted (stored data, .env written by earlier versions)
     'monishield/infrastructure/auth.py', 'monishield/infrastructure/db.py', 'monishield/infrastructure/config.py',
     'monishield/infrastructure/envfile.py', 'monishield/domain/config_model.py', 'monishield/domain/rules.py',
-    'web/src/pages/Security.svelte', 'web/src/lib/ImportCard.svelte',
+    'web/src/pages/Security.svelte', 'web/src/securityRows.js', 'tests/test_security_rows.mjs', 'web/src/lib/ImportCard.svelte',
     'monishield/infrastructure/queries/tables.py', 'monishield/infrastructure/queries/security.py',   # login flags stored by derive
     # tests of the Indonesian output or of the old values
     'tests/test_alerts.py', 'tests/test_password_reset.py', 'tests/test_format.mjs', 'tests/test_i18n_case.mjs', 'tests/test_status_migration.py',

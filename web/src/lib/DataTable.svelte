@@ -2,7 +2,9 @@
      Two sources: `rows` (static, filter/sort in the browser) or `table` (TRD §5.4 table endpoint: filter, sort, and
      more are searched across ALL data on the server). Initial count = old limit; "Showing N of M" + "Show
      100 berikutnya" (B04). Sticky header; numbers right-aligned; per-column sort (U11, aria-sort); long cells expand
-     on click/focus. > 4 columns: row cards at ≤ 560 px, horizontal scroll with the first column locked at 561–900 px. -->
+     on click/focus. > 4 columns: row cards at ≤ 560 px, horizontal scroll with the first column locked at 561–900 px.
+     compact (stage 68): same data logic, but lib/CompactRows.svelte draws rows of one height with one value per cell
+     (column.cell(row)), `step` rows first and per click, and `details(row, tab)` fills the lib/RowDetails.svelte dialog. -->
 <script>
   import { tick, untrack } from 'svelte';
   import { lang, t } from '../i18n.js';
@@ -12,6 +14,8 @@
   import StatusCode from './StatusCode.svelte';
   import SeverityTag from './SeverityTag.svelte';
   import ErrorState from './ErrorState.svelte';
+  import CompactRows from './CompactRows.svelte';
+  import RowDetails from './RowDetails.svelte';
 
   /**
    * columns: [{key, label, type?, sort?, fmt?(row, lang), clip?, cls?(row), sev?(row) -> {level, text}, detail?(row) -> text}]
@@ -23,11 +27,14 @@
    * search = {text, seq, scroll?}: filter content from outside (map "View in table"; global search: scroll = scroll to the table).
    */
   let { title, columns, rows = null, folder = null, table = null, params = {}, initial = null, limit = null,
-        bar = null, wide = true, maxHeight = 440, rowId = null, highlight = null, chip = null, cell = null, search = null } = $props();
+        bar = null, wide = true, maxHeight = 440, rowId = null, highlight = null, chip = null, cell = null, search = null,
+        compact: dense = false, step = 50, details = null } = $props();
 
-  const STEP = 100;
+  const STEP = 100, PAGE = 50;                 // compact: rows fetched per request, `step` of them shown per click
   const remote = $derived(!!table);
   const baseLimit = $derived(limit ?? initial?.rows?.length ?? 20);
+  const firstShown = $derived(dense ? step : baseLimit);
+  let opened = $state.raw(null);               // compact: content of the details dialog
 
   let q = $state(''), qSent = $state('');
   let sort = $state(null), dir = $state('desc');
@@ -55,7 +62,7 @@
     const s = search;
     if (!s || s === lastSearch) return;
     lastSearch = s;
-    untrack(() => { q = s.text; qSent = s.text; shown = baseLimit; if (remote) load(); });
+    untrack(() => { q = s.text; qSent = s.text; shown = firstShown; if (remote) load(); });
     if (s.scroll) tick().then(() => rootEl?.scrollIntoView({ block: 'start' }));
   });
 
@@ -64,7 +71,7 @@
     busy = true; error = null;
     try {
       const j = await api.post(`/api/v1/folders/${encodeURIComponent(folder)}/tables/${encodeURIComponent(table)}`, compact({ ...params, q: qSent,
-        sort, dir: sort ? dir : null, limit: append ? STEP : Math.max(baseLimit, 1), offset: append ? data.rows.length : 0 }));
+        sort, dir: sort ? dir : null, limit: append ? (dense ? PAGE : STEP) : Math.max(dense ? PAGE : baseLimit, 1), offset: append ? data.rows.length : 0 }));
       data = append ? { ...j, rows: [...data.rows, ...j.rows] } : j;
     } catch (e) {
       error = e;
@@ -79,10 +86,11 @@
     const key = JSON.stringify([folder, table, params, rows === null ? null : rows.length]);
     const init = initial;
     if (key === lastKey && init === lastInit) return;   // new page data (reload) also resets the table
+    const mounting = !lastInit && !lastKey;
     lastKey = key; lastInit = init;
     untrack(() => {
-      q = ''; qSent = ''; sort = null; dir = 'desc'; error = null;
-      shown = baseLimit;
+      q = qSent = dense && mounting && search ? search.text : ''; sort = null; dir = 'desc'; error = null;
+      shown = firstShown;
       if (remote) {
         if (init) data = { total: init.total, matched: init.total, rows: init.rows };
         else load();
@@ -96,7 +104,7 @@
   }
   function apply() {
     qSent = q.trim();
-    shown = baseLimit;
+    shown = firstShown;
     if (remote) load();
   }
   function clear() { q = ''; apply(); }
@@ -105,15 +113,20 @@
     if (sort !== c.key) { sort = c.key; dir = 'desc'; }
     else if (dir === 'desc') dir = 'asc';
     else { sort = null; dir = 'desc'; }
-    shown = baseLimit;
+    shown = firstShown;
     if (remote) load();
   }
-  function more() {
-    if (remote) load({ append: true });
+  async function more() {
+    if (dense) {                               // loaded rows first, then the server
+      if (remote && data.rows.length < Math.min(shown + step, matched)) await load({ append: true });
+      if (!error) shown += step;
+    } else if (remote) load({ append: true });
     else shown += STEP;
   }
+  let lastStep = untrack(() => step);          // the screen crossed the phone width: start again with its first rows
+  $effect(() => { if (step !== lastStep) { lastStep = step; shown = step; } });
 
-  const view = $derived(remote ? data?.rows || [] : filtered.slice(0, shown));
+  const view = $derived(remote ? (dense ? data?.rows.slice(0, shown) : data?.rows) || [] : filtered.slice(0, shown));
   const total = $derived(remote ? data?.total ?? 0 : (rows || []).length);
   const matched = $derived(remote ? (qSent ? data?.matched ?? 0 : total) : filtered.length);
   const max = $derived(bar ? Math.max(0, ...view.map((r) => +r[bar] || 0)) : 0);
@@ -156,7 +169,7 @@
   const uid = 'tb-' + Math.random().toString(36).slice(2, 9);
 </script>
 
-<section class="card dt" class:wide aria-label={title} bind:this={rootEl}>
+<section class="card dt" class:wide class:dense aria-label={title} bind:this={rootEl}>
   <header>
     <h2>{title}{#if chip}<span class="chip">{chip}</span>{/if}</h2>
     <div class="filter">
@@ -168,6 +181,10 @@
   </header>
   <p class="sr-only" aria-live="polite">{qSent ? $t('table.matched', { n: num(matched, $lang) }) : ''}</p>
 
+  {#if dense}
+    <CompactRows {title} {columns} rows={view} {sort} {dir} {busy} onsort={sortBy}
+      onopen={(row, tab) => (opened = details?.(row, tab))} empty={qSent ? $t('table.no_match', { q: qSent }) : $t('table.no_data')} />
+  {:else}
   <div class="scroll body" class:cards class:busy style="max-height:{maxHeight}px" aria-busy={busy}>
     <table>
       <caption class="sr-only">{title}</caption>
@@ -220,16 +237,18 @@
       </tbody>
     </table>
   </div>
+  {/if}
 
   {#if error}
     <ErrorState compact {error} onretry={() => load({ append: !!data && view.length > 0 && !busy })} />
   {/if}
-  {#if matched > view.length}
+  {#if matched > view.length || (dense && view.length)}
     <div class="foot">
-      <span class="muted">{$t('table.showing', { n: num(view.length, $lang), m: num(matched, $lang) })}</span>
-      <button class="btn" onclick={more} disabled={busy}>{$t('table.more', { n: num(Math.min(STEP, matched - view.length), $lang) })}</button>
+      <span class="muted num">{$t('table.showing', { n: num(view.length, $lang), m: num(matched, $lang) })}</span>
+      {#if matched > view.length}<button class="btn" onclick={more} disabled={busy}>{$t('table.more', { n: num(Math.min(dense ? step : STEP, matched - view.length), $lang) })}</button>{/if}
     </div>
   {/if}
+  {#if details}<RowDetails bind:model={opened} />{/if}
 </section>
 
 <style>
@@ -274,6 +293,16 @@
     padding: 10px; border-radius: 10px; margin: 8px 0 0;
   }
   .foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 12px; font-size: 0.8125rem; }
+
+  /* compact: the table runs to the card edges, header and footer keep their own padding */
+  .card.dense { padding: 0; overflow: hidden; container-type: inline-size; }
+  .card.dense > header { padding: 12px 20px; margin: 0; }
+  .dense .filter input { width: 260px; }
+  .dense .foot { margin: 0; padding: 12px 20px; min-height: 68px; border-top: 1px solid var(--line); }
+  .dense > :global(.inline) { padding: 10px 20px; }
+  @container (max-width: 1140px) { .card.dense > header { padding-inline: 14px; } .dense .foot { padding-inline: 14px; } }   /* same edge as the first column */
+  @media (max-width: 900px) { .dense .filter input { width: 100%; } }
+  @media (max-width: 560px) { .card.dense > header { padding: 14px 16px; } .dense .foot { padding: 12px 16px; border-top: 0; } }
 
   /* 561–900 px: wide table scrolls horizontally, first column locked, right-edge shadow (DRD §8.2) */
   @media (max-width: 900px) {

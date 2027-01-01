@@ -1,5 +1,9 @@
 """The only place DuckDB is opened (TRD K1: one process owns the file)."""
-import builtins, json, math, os, tempfile
+import builtins, importlib.util, json, math, os, sys, tempfile
+
+# Without pandas installed, duckdb looks for it on disk again for EVERY bound parameter (measured on the Security page: 6,800
+# look-ups, 217 ms -> 45 ms without them). None in sys.modules makes the import fail at once; an installed pandas is untouched.
+if 'pandas' not in sys.modules and importlib.util.find_spec('pandas') is None: sys.modules['pandas'] = None
 
 import duckdb
 
