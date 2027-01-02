@@ -252,7 +252,7 @@
 
   .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
   .tile { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 8px 16px; text-align: left; color: var(--fg); font-size: 0.875rem; cursor: pointer; }
-  .tile b { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+  .tile b { font-size: 1.25rem; font-weight: 600; }
   .tile .dot { width: 8px; height: 8px; margin: 0; }
   button.tile[aria-pressed='true'] { background: var(--seg-on); border-color: var(--accent); }
   .skel .tile { cursor: default; }
@@ -275,7 +275,7 @@
   .c-name { width: 27%; padding-left: 20px; }
   .c-from { width: 15%; }
   .c-state { width: 10%; }
-  .c-ms { width: 11%; }
+  .c-ms { width: 11%; white-space: nowrap; }
   .c-bars { width: 17%; padding-left: 28px; }
   .c-up { width: 8%; }
   .c-cert { width: 12%; padding-left: 28px; padding-right: 20px; font-variant-numeric: tabular-nums; }
@@ -297,7 +297,7 @@
   /* fewer columns when the card gets narrow: the details below still hold everything */
   @container (max-width: 900px) {
     .c-from { display: none; }
-    .c-name { width: 27%; } .c-state { width: 13%; } .c-ms { width: 15%; } .c-bars { width: 20%; padding-left: 12px; } .c-up { width: 12%; } .c-cert { width: 13%; padding-left: 12px; padding-right: 12px; }
+    .c-name { width: 27%; } .c-state { width: 13%; } .c-ms { width: 17%; } .c-bars { width: 19%; padding-left: 12px; } .c-up { width: 11%; } .c-cert { width: 13%; padding-left: 12px; padding-right: 12px; }
     .bars { gap: 1px; }
   }
   @container (max-width: 700px) {
@@ -331,12 +331,11 @@
   .outs tr > :nth-child(2) { width: 20%; }
   .outs tr > :last-child { padding-right: 0; }
   .none0 { margin: 0; padding: 12px 0; font-size: 0.875rem; }
-  @container (max-width: 700px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+  @container (max-width: 760px) { .cols { grid-template-columns: minmax(0, 1fr); } }
 
+  @media (max-width: 1000px) { .wide { display: none; } .narrow { display: inline; } }
   @media (max-width: 700px) {
     .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .wide { display: none; }
-    .narrow { display: inline; }
   }
   @media (max-width: 420px) { .find { grid-template-columns: minmax(0, 1fr); } }
 </style>

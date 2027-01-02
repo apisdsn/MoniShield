@@ -62,6 +62,8 @@ FastAPI's `app.state`. Application services receive that object as `ctx` and onl
 | `checks` | ChecksStore | `infrastructure/checks_store.ChecksStore` (endpoint check results, in `metrics.duckdb`) |
 | `checker` | HttpChecker | `infrastructure/http_check.HttpChecker` |
 | `endpoints` | — (service) | `application/endpoint_service.EndpointService` |
+| `incident_store` | IncidentStore | `infrastructure/incident_store.IncidentStore` (tables in the account database) |
+| `incidents` | service | `application/incident_service.IncidentService` (records what is alerted about; never raises into its callers) |
 | `maxmind` | MaxMind probe | `infrastructure/refdata.probe_maxmind` |
 | `mailer` | Mailer | `infrastructure/mailer.Mailer` (letters from `domain/letters.py`, rendered by `infrastructure/letter.py`) |
 | `ingest`, `imports`, `alerts`, `kafka`, `retention`, `resets`, `emails` | services | `application/*_service.py` (`resets` = `password_service.PasswordResets`, `emails` = `account_service.EmailChanges`) |

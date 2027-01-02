@@ -101,7 +101,12 @@ def watch(cur, collectors, now):
     values = latest(cur, cids, n - CURRENT)
     hosts = sorted({(cid, host) for cid, host, ctr, *_ in targets(cur, cids) if not ctr})
     full = [(cid, host, d['mount']) for cid, host in hosts for d in _disks(values, cid, host) if metric_anomaly.almost_full(d['used'], d['total'])]
-    return dict(unusual=[(u['cid'], u['host'], u['ctr'], u['name']) for u in unusual(cur, by_id, n)], disk_full=full)
+    found = unusual(cur, by_id, n)
+    return dict(unusual=[(u['cid'], u['host'], u['ctr'], u['name']) for u in found], disk_full=full,
+                # the numbers of the same items, for the incidents (never for a message)
+                unusual_values={(u['cid'], u['host'], u['ctr'], u['name']): dict(current=u['current'], low=u['low'], high=u['high']) for u in found},
+                disk_pct={(cid, host, d['mount']): round(d['used'] / d['total'] * 100, 1) for cid, host in hosts for d in _disks(values, cid, host)
+                          if metric_anomaly.almost_full(d['used'], d['total'])})
 
 
 # Unusual values

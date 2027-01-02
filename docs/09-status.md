@@ -21,6 +21,8 @@ on a local computer). Update this file whenever an item below changes. The stage
 
 In order of the requests. "Plan" = section of [`04-plan.md`](04-plan.md).
 
+**Incidents (stage 70, done, 2027-01-02)**: every switched-on alert is kept on the page **Incidents** with states, timeline and notes ([`15-incidents.md`](15-incidents.md)). Endpoints that do not answer and certificates that expire (stage 69) are recorded there too.
+
 | # | Request | Result | Where |
 |--:|---|---|---|
 | 1 | Replace the static HTML dashboard with an application (ingest once a day, data per tab) | FastAPI + DuckDB + Svelte, stages 1–22 | PRD, DRD, TRD, plan |
@@ -74,6 +76,8 @@ In order of the requests. "Plan" = section of [`04-plan.md`](04-plan.md).
 | 49 | A calendar for the log date in the header (the system list grew down the whole screen on macOS), like the approved mockup | Calendar of the days with logs, month view, Latest Logs; the same calendar in the upload card | [`10-user-guide.md`](10-user-guide.md) *Choosing a date*; plan stage 65 (branch `feat/log-calendar`, not yet merged) |
 | 50 | A faster REST API (would a rewrite in Rust or Go help?) | The time is in the database queries, so improved in place: no look-ups for a missing pandas, page answers kept until data or settings change, encrypted answers compressed | [`08-architecture.md`](08-architecture.md); plan stage 67 |
 | 51 | The Security page is slow to draw because of its tables; make them light and uniform, like the approved mockup | One row height, one value per cell, the rest in a details dialog; 50 rows first (5 on phones): 78,000 elements to about 7,000 | [`10-user-guide.md`](10-user-guide.md) *The Security tables*; plan stage 68 |
+| 52 | Endpoints & SSL: know when an address stops answering or a certificate is about to expire, like the approved mockup | Page **Endpoints**: checks from MoniShield and from collectors, 30 days, outages, certificates, notifications | [`14-endpoints.md`](14-endpoints.md) |
+| 53 | Incidents: what is still open, who is handling it and what was done, like the approved mockup | Page **Incidents**: states, timeline, notes, what helped last time, count in the sidebar | [`15-incidents.md`](15-incidents.md) |
 
 Questions answered along the way, recorded so they are not asked again:
 

@@ -15,7 +15,7 @@ Two roles: 'admin' and 'user'. Per-module restrictions are deferred (TRD §8.3).
 import contextlib, datetime, hmac, json, re, secrets, threading, time
 
 import jwt
-from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Integer, LargeBinary, String, Text, create_engine, delete, func, inspect, select, text, update
+from sqlalchemy import JSON, BigInteger, Boolean, DateTime, ForeignKey, Integer, LargeBinary, String, Text, create_engine, delete, func, inspect, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
@@ -183,6 +183,38 @@ class Endpoint(Base):
     created_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False)
     created_by: Mapped[str | None] = mapped_column(String(40))
     updated_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False)
+
+
+class Incident(Base):
+    """One recorded alert (stage 70, docs/15-incidents.md; rows are written by infrastructure/incident_store.py). No sentences:
+    `kind` + `params`, which never hold a user IP address. People are stored by username; resolved_by NULL = MoniShield."""
+    __tablename__ = 'incident'
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    key: Mapped[str] = mapped_column(String(300), nullable=False, index=True)
+    kind: Mapped[str] = mapped_column(String(24), nullable=False)
+    source: Mapped[str] = mapped_column(String(16), nullable=False, default='')
+    severity: Mapped[str] = mapped_column(String(8), nullable=False)
+    params: Mapped[dict] = mapped_column(JSON, nullable=False)
+    state: Mapped[str] = mapped_column(String(12), nullable=False, index=True)
+    present: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)   # is the problem there now
+    count: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    opened_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False)
+    updated_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False)
+    resolved_at: Mapped[datetime.datetime | None] = mapped_column(DateTime)
+    resolved_by: Mapped[str | None] = mapped_column(String(40))
+    handler: Mapped[str | None] = mapped_column(String(40))
+    reopened: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+
+class IncidentEvent(Base):
+    """One line of an incident's timeline; who NULL = MoniShield."""
+    __tablename__ = 'incident_event'
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    incident_id: Mapped[int] = mapped_column(ForeignKey('incident.id', ondelete='CASCADE'), nullable=False, index=True)
+    at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False)
+    who: Mapped[str | None] = mapped_column(String(40))
+    action: Mapped[str] = mapped_column(String(16), nullable=False)
+    detail: Mapped[dict] = mapped_column(JSON, nullable=False)
 
 
 def now(): return datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None, microsecond=0)   # all times UTC
@@ -630,8 +662,9 @@ class Auth:
             s.flush()
             return self._encode(u.user_id, sid, t, session_expires), self._public(u)
 
-    def session_user(self, token):
-        """The session's user, or None. JWT signature + expiry, THEN the session row in the database (no cache)."""
+    def session_user(self, token, touch=True):
+        """The session's user, or None. JWT signature + expiry, THEN the session row in the database (no cache).
+        `touch` False: a request the page makes on its own (the incident badge) does not count as activity."""
         c = self._claims(token)
         if not c: return None
         t = now()
@@ -641,7 +674,7 @@ class Auth:
             ses, u = row
             if ses.expires_at <= t or ses.last_seen_at + datetime.timedelta(minutes=self.idle) <= t or not u.active:
                 s.delete(ses); return None
-            if (t - ses.last_seen_at).total_seconds() >= 60: ses.last_seen_at = t   # record activity at most once a minute
+            if touch and (t - ses.last_seen_at).total_seconds() >= 60: ses.last_seen_at = t   # record activity at most once a minute
             return self._public(u)
 
     def logout(self, token, user=None, ip=None):

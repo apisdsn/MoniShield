@@ -68,7 +68,7 @@ A collector without endpoints gets the same configuration as before. Results arr
 ## 6. Notifications
 
 *Endpoint Down* (one message, and one when it answers again) and *Certificate Expiring* (once for each chosen number of days).
-Both are on by default. An `.env` with its own `S4_ALERT_EVENTS` list does not have them: tick them on the Notifications page.
+Both are on by default. While an event is on, each problem is also kept on the page Incidents, with or without a channel ([`15-incidents.md`](15-incidents.md)). An `.env` with its own `S4_ALERT_EVENTS` list does not have them: tick them on the Notifications page.
 
 ## 7. API
 

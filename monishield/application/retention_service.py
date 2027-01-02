@@ -53,6 +53,7 @@ class RetentionService:
             wait = first_delay
             while not self._stop.wait(wait):
                 wait = every
+                if book := getattr(self.ctx, 'incidents', None): book.prune()   # resolved incidents older than a year
                 cfg = self.ctx.cfg
                 if not (cfg.retention_days or cfg.retention_inbox_days): continue
                 try: self.run('(daily)')

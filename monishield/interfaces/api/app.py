@@ -13,18 +13,18 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.routing import Match, Mount
 
 from monishield import __version__
-from monishield.application import account_service, alert_service, collector_feed, collector_service, endpoint_service, metrics_feed, metrics_service, public_map_service, backup_service, import_service, ingest_service, kafka_service, password_service, retention_service, settings_service, sources
+from monishield.application import account_service, alert_service, collector_feed, collector_service, endpoint_service, incident_service, metrics_feed, metrics_service, public_map_service, backup_service, import_service, ingest_service, kafka_service, password_service, retention_service, settings_service, sources
 from monishield.domain import analysis, config_model, detect, log_formats, services, timezone
-from monishield.infrastructure import auth as authmod, backup, checks_store, collector_inbox, config, db, envfile, geo_lookup, http_check, importer, inbox, kafka_client, letter, analysis_file, log_format_file, log_lines, logfolders, mailer, metrics_store, notify_channels, refdata, uploads, warehouse, wirecrypto
+from monishield.infrastructure import auth as authmod, backup, checks_store, collector_inbox, config, db, envfile, geo_lookup, http_check, importer, inbox, incident_store, kafka_client, letter, analysis_file, log_format_file, log_lines, logfolders, mailer, metrics_store, notify_channels, refdata, uploads, warehouse, wirecrypto
 from monishield.domain.errors import Fail
-from monishield.interfaces.api import admin, answers, collector_install, collector_logs, collectors, config_api, endpoints, docs, home_meta, kafka, log_formats as log_formats_api, analysis as analysis_api, meta, notify, pages, servers, session, upload, users, versioning, wire as payload
+from monishield.interfaces.api import admin, answers, collector_install, collector_logs, collectors, config_api, endpoints, docs, home_meta, incidents as incidents_api, kafka, log_formats as log_formats_api, analysis as analysis_api, meta, notify, pages, servers, session, upload, users, versioning, wire as payload
 from .common import ROLE_DEPS, FailureLimiter, RateWindow, Slots
 
 WORKERS = 1  # a constant, not configuration (TRD §7.2)
 CSP = ("default-src 'self'; img-src 'self' data: blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; "
        "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
 HEADERS = {'Content-Security-Policy': CSP, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY'}
-ROUTERS = (meta.router, meta.operational, session.router, payload.router, users.router, collectors.router, collector_install.router, collector_logs.router, admin.router, upload.router, docs.router, notify.router, config_api.router, log_formats_api.router, analysis_api.router, kafka.router, pages.router, servers.router, endpoints.router)
+ROUTERS = (meta.router, meta.operational, session.router, payload.router, users.router, collectors.router, collector_install.router, collector_logs.router, admin.router, upload.router, docs.router, notify.router, config_api.router, log_formats_api.router, analysis_api.router, kafka.router, pages.router, servers.router, endpoints.router, incidents_api.router)
 
 
 
@@ -48,7 +48,7 @@ class SpaFiles(CachedFiles):
     """The built web app. App addresses are plain paths (/security?folder=…, owner request 2026-10-12): a path whose
     first segment is an app page (web/src/state.js) gets index.html and the app reads the path; anything else that is
     not a file stays 404."""
-    PAGES = {'overview', 'command-center', 'trends', 'security', 'root-causes', 'availability', 'pods', 'business', 'tracing', 'raw-logs', 'servers', 'endpoints',
+    PAGES = {'overview', 'command-center', 'trends', 'security', 'root-causes', 'availability', 'pods', 'business', 'tracing', 'raw-logs', 'servers', 'endpoints', 'incidents',
              'services', 'ips', 'collectors', 'admin', 'password', 'email', 'login'}
 
     def cache(self, path):
@@ -111,6 +111,8 @@ def wire(state, cfg, env_path):
     state.ingest = ingest_service.IngestService(state)
     state.imports = import_service.ImportService(state)
     state.alerts = alert_service.Notifier(state)
+    state.incident_store = incident_store.IncidentStore(state)
+    state.incidents = incident_service.IncidentService(state)
     state.public_map = public_map_service.PublicMap(state)
     state.retention = retention_service.RetentionService(state)
     kcfg = config_model.kafka_config(cfg)

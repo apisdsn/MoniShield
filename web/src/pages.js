@@ -20,6 +20,7 @@ export const pages = registry({
   'admin-users': () => import('./pages/AdminUsers.svelte'),
   'admin-ingest': () => import('./pages/AdminIngest.svelte'),
   'collectors': () => import('./pages/Collectors.svelte'),
+  'incidents': () => import('./pages/Incidents.svelte'),
   'servers': () => import('./pages/Servers.svelte'),
   'endpoints': () => import('./pages/Endpoints.svelte'),
   'overview': () => import('./pages/Overview.svelte'),

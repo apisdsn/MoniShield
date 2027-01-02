@@ -15,6 +15,8 @@
   import { APP_NAME } from '../brand.js';
   import Logo from './Logo.svelte';
   import Icon from './Icon.svelte';
+  import { newIncidents, watchNew } from './incidentCount.js';
+  import { onMount } from 'svelte';
   import { CONFIG, configOpen, openConfig } from './ConfigDialogs.svelte';
   let { route, summary = null, ingest = null, onpick = null, collapsed = false, ontoggle = null, admin = false, containers = false } = $props();
 
@@ -31,10 +33,12 @@
   }
   const isOpen = (g) => collapsed || open[g];
 
+  onMount(watchNew);   // the number of new incidents
+
   const all = $derived(summary?.services || []);
   const tip = (s) => (collapsed ? s : undefined);
 
-  const ICON = { overview: 'overview', 'command-center': 'globe', trends: 'trend', security: 'shield', 'root-causes': 'search',
+  const ICON = { overview: 'overview', 'command-center': 'globe', incidents: 'bell', trends: 'trend', security: 'shield', 'root-causes': 'search',
                  availability: 'pulse', pods: 'box', business: 'briefcase', tracing: 'route', 'raw-logs': 'terminal', servers: 'server', endpoints: 'check' };
   const ingestTone = $derived(ingest?.running ? 'accent' : ingest?.last_status === 'ok' ? 'ok' : ingest?.last_status ? 'err' : '');
 
@@ -60,6 +64,10 @@
       <li>
         <a href={href({ tab })} aria-current={active(tab)} onclick={onpick} title={tip($t(label(tab)))}>
           <Icon name={ICON[tab]} /><span class="lbl">{$t(label(tab))}</span>
+          {#if tab === 'incidents' && $newIncidents}
+            <span class="b" aria-hidden="true">{num($newIncidents, $lang)}</span><span class="pip" aria-hidden="true"></span>
+            <span class="sr-only">{$t($newIncidents === 1 ? 'nav.aria.new_one' : 'nav.aria.new', { n: num($newIncidents, $lang) })}</span>
+          {/if}
           {#if tab === 'security' && summary?.attack_ip_count}
             <span class="b" aria-hidden="true">{summary.attack_ip_count === 1 ? $t('nav.badge_ips_one') : $t('nav.badge_ips', { n: num(summary.attack_ip_count, $lang) })}</span><span class="pip" aria-hidden="true"></span>
             <span class="sr-only">{$t('nav.badge_attack', { n: num(summary.attack_ip_count, $lang) })}</span>

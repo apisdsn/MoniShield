@@ -27,7 +27,7 @@ headers (and `Link: <new address>; rel="successor-version"`) until it is removed
 # Swagger groups by whole-segment path prefix (first match wins; /api/v1/me is not /api/v1/meta); order = display order
 TAGS = [('/api/v1/auth', 'Sign-in & session'), ('/api/v1/me', 'Sign-in & session'), ('/api/v1/admin/users', 'Users (admin)'),
         ('/api/v1/admin/imports', 'Object storage import & sync (admin)'), ('/api/v1/admin/uploads', 'Folder upload (admin)'),
-        ('/api/v1/admin/kafka', 'Kafka (admin)'), ('/api/v1/live', 'Realtime (Kafka, collector)'), ('/api/v1/collector', 'Collector machine API (key)'), ('/collector', 'Collector install scripts'),
+        ('/api/v1/admin/kafka', 'Kafka (admin)'), ('/api/v1/live', 'Realtime (Kafka, collector)'), ('/api/v1/incidents', 'Incidents'), ('/api/v1/collector', 'Collector machine API (key)'), ('/collector', 'Collector install scripts'),
         ('/api/v1/admin', 'Ingest, folder & audit (admin)'), ('/api/v1/folders/{folder}/tables', 'Tables'),
         ('/api/v1/folders', 'Folder pages'), ('/api', 'General')]   # '/api' also takes the unversioned /api/health
 

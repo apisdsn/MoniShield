@@ -1,4 +1,4 @@
-"""Notifications: when they are sent and where to (rules + texts in monishield/domain/alerts.py, channels in
+"""Notifications: when they are sent and where to, and what is recorded as an incident (incident_service.py) (rules + texts in monishield/domain/alerts.py, channels in
 monishield/infrastructure/notify_channels.py). Called by the ingest / import services after a job finishes, and by a
 scheduler every 10 minutes (folder not arrived, the daily report from its hour on). All sending happens in a background thread: ingest and the page never wait for Telegram/SMTP.
 
@@ -8,7 +8,7 @@ right before being handed to the channel.
 import datetime, threading, time
 
 from monishield.application import settings_service, sources
-from monishield.domain import alerts, timezone
+from monishield.domain import alerts, incidents, timezone
 from monishield.domain.alerts import AlertFail, AlertUnconfirmed
 from monishield.domain.errors import Fail
 
@@ -115,6 +115,16 @@ class Notifier:
             try: fn(*a)
             except Exception: pass   # noqa: BLE001  notifications must not bring the server down; send errors are recorded in alert_log
 
+    def _record(self, fn):
+        """Incidents (incident_service.py) are written beside the messages; a problem there changes nothing about sending."""
+        try:
+            if book := getattr(self.ctx, 'incidents', None): fn(book)
+        except Exception: pass   # noqa: BLE001
+
+    def _sent(self, keys, results):
+        channels = [name for name, error in (results or {}).items() if not error]
+        if channels and keys: self._record(lambda book: book.sent(keys, channels))
+
     def after_ingest(self, result, error=None, src=None): self._bg(self._after_ingest, result, error, src or self.ctx)
 
     @staticmethod
@@ -125,10 +135,13 @@ class Notifier:
 
     def _after_ingest(self, result, error, src):
         cfg = self._cfg()
-        if not alerts.active(cfg): return
+        send, failed_key = alerts.active(cfg), f'ingest_failed@{src.source}'
         if ev := alerts.ingest_failed(cfg, result, error):
-            key, title = self._named(src, ev[0], ev[1])
-            deliver(self.ctx, cfg, key, 'ingest_failed', title, ev[2])
+            self._record(lambda book: book.report(failed_key, 'ingest_failed', dict(failed=(result or {}).get('files_failed') or 0, error=error)))
+            if send:
+                key, title = self._named(src, ev[0], ev[1])
+                self._sent([failed_key], deliver(self.ctx, cfg, key, 'ingest_failed', title, ev[2]))
+        elif cfg['events']['ingest_failed']: self._record(lambda book: book.clear(failed_key))
         if error or not result: return
         changed = sorted(result.get('folders_changed') or [])
         if not changed: return
@@ -137,11 +150,20 @@ class Notifier:
         # S3: the newest three folders. Kafka and collector: only the day in progress, so a first ingest does not announce old days
         floor = newest if src.source != sources.S3 else (datetime.date.fromisoformat(newest) - datetime.timedelta(days=2)).isoformat()
         crs = self.ctx.cfg.attack_rules == 'crs'
+        seen, found = {}, {}
+        def facts_of(f):
+            if f not in seen: seen[f] = w.folder_facts(f, crs)
+            return seen[f]
+        def record(book):   # incidents follow the newest folder: what it no longer has is cleared
+            found.update(incidents.folder_items(cfg, newest, facts_of(newest), src.source))
+            for kind, items in found.items(): book.sync(kind, items, source=src.source)
+        if newest in changed and (cfg['events']['spike'] or cfg['events']['critical']): self._record(record)
+        if not send: return
         for f in (x for x in changed if x >= floor):   # old folders that are re-ingested do not trigger notifications
-            facts = w.folder_facts(f, crs)
-            for ev, key, title, text in alerts.folder_events(cfg, f, facts, src.source):
+            for ev, key, title, text in alerts.folder_events(cfg, f, facts_of(f), src.source):
                 key, title = self._named(src, key, title)
-                deliver(self.ctx, cfg, key, ev, title, text)
+                r = deliver(self.ctx, cfg, key, ev, title, text)
+                if f == newest: self._sent(list(found.get(ev) or ()), r)
         # a new folder after the report hour gets its daily report right away (before it: at the report hour)
         if src.source == sources.S3: self.daily_report(seconds=result.get('seconds'))
 
@@ -218,16 +240,29 @@ class Notifier:
 
     def _after_sync(self, res):
         cfg = self._cfg()
-        if alerts.active(cfg) and (ev := alerts.sync_failed(cfg, res)): deliver(self.ctx, cfg, ev[0], 'sync_failed', ev[1], ev[2])
+        if ev := alerts.sync_failed(cfg, res):
+            errors = res.get('errors') or []
+            self._record(lambda book: book.report('sync_failed', 'sync_failed', dict(errors=len(errors), folders=res.get('failed') or [],
+                                                                                   message=errors[0].get('message') if errors else None)))
+            if alerts.active(cfg): self._sent(['sync_failed'], deliver(self.ctx, cfg, ev[0], 'sync_failed', ev[1], ev[2]))
+        elif cfg['events']['sync_failed']: self._record(lambda book: book.clear('sync_failed'))
 
     def check_missing(self, now_utc=None):
         """Folder dated today (local time) still missing after `missing_hour` -> once per day."""
         cfg = self._cfg()
-        if not alerts.active(cfg) or not cfg['events']['folder_missing']: return None
+        if not cfg['events']['folder_missing']: return None
+        send = alerts.active(cfg)
+        if not send and not getattr(self.ctx, 'incidents', None): return None
         local = _local(now_utc)
-        if local.hour < int(cfg['missing_hour']): return None
-        ev = alerts.folder_missing(cfg, local, self.ctx.warehouse.newest_folder())
-        return ev and deliver(self.ctx, cfg, ev[0], 'folder_missing', ev[1], ev[2])
+        newest = self.ctx.warehouse.newest_folder()
+        if newest is not None: self._record(lambda book: book.clear('folder_missing', upto=str(newest)))   # the awaited folder is there
+        ev = alerts.folder_missing(cfg, local, newest)
+        if not ev: return None
+        self._record(lambda book: book.sync('folder_missing', {'folder_missing': dict(folder=local.date().isoformat(), newest=str(newest))}))
+        if not send: return None
+        r = deliver(self.ctx, cfg, ev[0], 'folder_missing', ev[1], ev[2])
+        self._sent(['folder_missing'], r)
+        return r
 
     # Server metrics and collectors (stage 63)
     STATE = 'alert_open'   # app_setting: {event: [hashed ids of the items that were notified and are still open]}
@@ -238,26 +273,34 @@ class Notifier:
         -> the messages sent as [(event, text)] (for tests)."""
         cfg, ctx, sent = self._cfg(), self.ctx, []
         with self._lock:
-            if not alerts.active(cfg) or not any(cfg['events'].get(e) for e in alerts.WATCH):
+            send = alerts.active(cfg)
+            watched = any(cfg['events'].get(e) for e in alerts.WATCH)
+            if not send or not watched:
                 if (ctx.auth.setting_get(self.STATE) or {}).get('value'): ctx.auth.setting_set(self.STATE, {})   # all off: nothing stays open
-                return sent
+                if not watched or not getattr(ctx, 'incidents', None): return sent
             now = now_utc or datetime.datetime.now(datetime.timezone.utc)
             state = (ctx.auth.setting_get(self.STATE) or {}).get('value') or {}
-            found = {}
+            found, w, keys = {}, None, {}   # keys: id of a watched item -> the key of its incident
             cols = [c for c in ctx.collectors.list() if c['status'] != 'waiting']
             if cfg['events'].get('collector_offline'):
                 found['collector_offline'] = {alerts.watch_id('collector', c['id']): '' for c in cols if c['status'] == 'offline'}
                 found['collector_online'] = {alerts.watch_id('collector', c['id']) for c in cols if c['status'] == 'online'}
                 found['collector_late'] = {alerts.watch_id('collector', c['id']) for c in cols if c['status'] == 'late'}
+                keys.update({alerts.watch_id('collector', c['id']): f"collector_offline:{c['id']}" for c in cols})
             if cfg['events'].get('metric_unusual') or cfg['events'].get('disk_full'):
                 try:
                     w = ctx.metrics.watch([c for c in cols if c['status'] != 'revoked'], now)
                     found['metric_unusual'] = {alerts.watch_id('unusual', *u): u[3] for u in w['unusual']}
                     found['disk_full'] = {alerts.watch_id('disk', *d): '' for d in w['disk_full']}
-                except Exception: pass   # noqa: BLE001  metrics file not readable: those events keep their state until it is
+                    keys.update({alerts.watch_id('unusual', *u): 'metric_unusual:' + ':'.join(map(str, u)) for u in w['unusual']})
+                    keys.update({alerts.watch_id('disk', *d): 'disk_full:' + ':'.join(map(str, d)) for d in w['disk_full']})
+                except Exception: w = None   # noqa: BLE001  metrics file not readable: those events keep their state until it is
+            self._record(lambda book: self._server_incidents(book, cfg, cols, w, now))
+            if not send: return sent
             messages, new = alerts.server_events(cfg, state, found)
             for ev, title, text, add, drop in messages:
                 r = deliver(ctx, cfg, f'{ev}:{time.time_ns()}', ev, title, text)
+                self._sent([keys[i] for i in add if i in keys], r)
                 if r and not all(r.values()):   # at least one channel got it
                     new[ev] = sorted((set(new.get(ev) or ()) | add) - drop); sent.append((ev, alerts.scrub(text)))
             if new != state: ctx.auth.setting_set(self.STATE, new)
@@ -284,9 +327,14 @@ class Notifier:
         events of the other. -> [(event, text)] sent (for tests)."""
         cfg, ctx, sent = self._cfg(), self.ctx, []
         with self._lock:
-            if not alerts.active(cfg) or not any(cfg['events'].get(e) for e in alerts.ENDPOINT_WATCH): return sent
+            send, book = alerts.active(cfg), getattr(ctx, 'incidents', None)
+            if not (send or book) or not any(cfg['events'].get(e) for e in alerts.ENDPOINT_WATCH): return sent
             state = (ctx.auth.setting_get(self.STATE) or {}).get('value') or {}
             problems, up, waiting, expiry = ctx.endpoints.watch(now)
+            self._record(lambda book: self._endpoint_incidents(book, cfg, problems, waiting, now))
+            if not send: return sent   # recorded only; the open items are judged again when a channel is on
+            keys = {alerts.watch_id('endpoint', p['endpoint_id']): k for k, p in problems['endpoint_down'].items()}
+            keys.update({alerts.watch_id('cert', eid, t): f'cert_expiring:{eid}' for eid, _days, chosen in expiry for t in chosen})
             ids = lambda items: {alerts.watch_id('endpoint', e) for e in items}   # noqa: E731
             found = dict(endpoint_down={alerts.watch_id('endpoint', p['endpoint_id']): '' for p in problems['endpoint_down'].values()},
                          endpoint_up=ids(up), endpoint_wait=ids(waiting),
@@ -296,8 +344,37 @@ class Notifier:
                 r = deliver(ctx, cfg, f'{ev}:{time.time_ns()}', ev, title, text)
                 if r and not all(r.values()):
                     new[ev] = sorted((set(new.get(ev) or ()) | add) - drop); sent.append((ev, alerts.scrub(text)))
+                    self._sent(sorted({keys[i] for i in add if i in keys}), r)
             if new != state: ctx.auth.setting_set(self.STATE, new)
         return sent
+    @staticmethod
+    def _endpoint_incidents(book, cfg, problems, waiting, now):
+        """The current sets of the endpoint incidents. An endpoint without a current result stays as it is."""
+        silent = {f'endpoint_down:{e}' for e in waiting}
+        if cfg['events'].get('endpoint_down'): book.sync('endpoint_down', problems['endpoint_down'], now=now, keep=silent.__contains__)
+        if cfg['events'].get('cert_expiring'): book.sync('cert_expiring', problems['cert_expiring'], now=now)
+
+    @staticmethod
+    def _server_incidents(book, cfg, cols, w, now):
+        """The current sets of the server and collector incidents. w None = the metrics were not read: their incidents stay as they are,
+        like those of a collector that sends nothing now."""
+        names = {c['id']: c['name'] for c in cols}
+        if cfg['events'].get('collector_offline'):
+            late = {f"collector_offline:{c['id']}" for c in cols if c['status'] == 'late'}   # Late is not back yet
+            book.sync('collector_offline', {f"collector_offline:{c['id']}": dict(collector=c['name'], since=c.get('last_seen') and c['last_seen'].replace(' ', 'T') + 'Z')
+                                            for c in cols if c['status'] == 'offline'}, now=now, keep=late.__contains__)
+        if w is None: return
+        silent = tuple(f"{c['id']}" for c in cols if c['status'] == 'offline')
+        keep = lambda key: key.split(':')[1] in silent
+        if cfg['events'].get('disk_full'):
+            pct = w.get('disk_pct') or {}
+            book.sync('disk_full', {f'disk_full:{cid}:{host}:{mount}': dict(collector=names.get(cid), host=host, mount=mount, pct=pct.get((cid, host, mount)))
+                                    for cid, host, mount in w['disk_full']}, now=now, keep=keep)
+        if cfg['events'].get('metric_unusual'):
+            values = w.get('unusual_values') or {}
+            book.sync('metric_unusual', {f'metric_unusual:{cid}:{host}:{ctr}:{name}': dict(collector=names.get(cid), host=host, ctr=ctr, name=name,
+                                                                                          **values.get((cid, host, ctr, name), {}))
+                                         for cid, host, ctr, name in w['unusual']}, now=now, keep=keep)
 
     def start(self):
         self._stop = threading.Event()

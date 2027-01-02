@@ -37,6 +37,7 @@ class BackupService:
             res['uploaded'] = self.ctx.backups.upload(day)
             res['pruned'] = self.ctx.backups.prune(self.ctx.cfg.backup_keep)
             res['ok'] = True
+            self._incident(lambda cfg, book: book.clear('backup_failed'))
             self.ctx.auth.audit('backup.run', None, f"{day}: {res['bytes']} bytes{'; copied to ' + res['uploaded'] if res['uploaded'] else ''} by {by}")
             return res
         except Fail as e:
@@ -47,11 +48,21 @@ class BackupService:
         finally:
             self.last, self.running = res, False
 
+    def _incident(self, fn):
+        """Record or clear the incident when the event is on; never in the way of the backup or its message."""
+        try:
+            cfg = alerts.load(self.ctx.cfg)
+            if cfg['events'].get('backup_failed') and (book := getattr(self.ctx, 'incidents', None)): fn(cfg, book)
+        except Exception: pass   # noqa: BLE001
+
     def _notify(self, day, error):
+        self._incident(lambda cfg, book: book.report('backup_failed', 'backup_failed', dict(day=day, error=error)))
         try:
             from monishield.application.alert_service import deliver
             cfg = alerts.load(self.ctx.cfg)
-            if alerts.active(cfg) and (ev := alerts.backup_failed(cfg, day, error)): deliver(self.ctx, cfg, ev[0], 'backup_failed', ev[1], ev[2])
+            if alerts.active(cfg) and (ev := alerts.backup_failed(cfg, day, error)):
+                r = deliver(self.ctx, cfg, ev[0], 'backup_failed', ev[1], ev[2])
+                if channels := [n for n, e in r.items() if not e]: self._incident(lambda c, book: book.sent(['backup_failed'], channels))
         except Exception: pass   # noqa: BLE001  a notification problem must not hide the backup error
 
     # Daily

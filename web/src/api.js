@@ -24,14 +24,14 @@ let source = 's3';
 export function setSource(s) { source = s === 'kafka' || s === 'collector' ? s : 's3'; }
 /** The major version of the server API (docs/08-architecture.md, "API versions"). Only /api/health, /collector/install.* and the page routes have none. */
 export const API = '/api/v1';
-const OWN = /^\/api\/v1\/(auth|me|crypto|servers|endpoints|admin\/log-formats|admin\/analysis)(\/|\?|$)/;   // not about the data of a source (the metrics of the Servers page have none)
+const OWN = /^\/api\/v1\/(auth|me|crypto|servers|endpoints|incidents|admin\/log-formats|admin\/analysis)(\/|\?|$)/;   // not about the data of a source (the metrics of the Servers page have none)
 /** An /api path with the current data source (S3 is the default and is not written). Use it for links the browser follows itself. */
 export function withSource(path) {
   if (source === 's3' || !path.startsWith(API + '/') || OWN.test(path)) return path;
   return path + (path.includes('?') ? '&' : '?') + 'source=' + source;
 }
 
-async function request(method, path, body, retried = false) {
+async function request(method, path, body, retried = false, quiet = false) {
   const headers = { Accept: 'application/json' };
   if (method !== 'GET') headers['X-Requested-With'] = 'monishield-web';
   let payload = body === undefined ? undefined : JSON.stringify(body);
@@ -51,9 +51,9 @@ async function request(method, path, body, retried = false) {
   if (get(offline)) stopRetry();
   let data = null;
   try { data = k && r.headers.get('X-MS-Enc') ? await open(k, method, path, await r.arrayBuffer(), r.headers.get('X-MS-Zip') === 'gzip') : await r.json(); } catch { /* not JSON */ }
-  if (r.ok) { lastActivity.set(Date.now()); return data; }
+  if (r.ok) { if (!quiet) lastActivity.set(Date.now()); return data; }
   const err = data?.error || {};
-  if (k && !retried && (err.code === 'enc_key_unknown' || err.code === 'enc_invalid')) { forget(); return request(method, path, body, true); }
+  if (k && !retried && (err.code === 'enc_key_unknown' || err.code === 'enc_invalid')) { forget(); return request(method, path, body, true, quiet); }
   if (r.status === 401 && path !== '/api/v1/auth/login' && path !== '/api/v1/me') session.set('expired');
   throw new ApiError(r.status, err.code || String(r.status), err.message);
 }
@@ -85,6 +85,8 @@ function putFile(path, blob, onprogress = null, signal = null) {
 export const api = {
   putFile,
   get: (path) => request('GET', withSource(path)),
+  /** A read the app repeats on its own: it does not count as activity (idle sign-out). */
+  peek: (path) => request('GET', withSource(path), undefined, false, true),
   post: (path, body = {}) => request('POST', withSource(path), body),
   patch: (path, body = {}) => request('PATCH', withSource(path), body),
   put: (path, body = {}) => request('PUT', withSource(path), body),

@@ -29,8 +29,12 @@ def client_ip(request: Request):
 def public(): return None
 
 
+# reads the page repeats on its own: they do not keep an idle session alive
+QUIET = frozenset({'/api/v1/incidents/count'})
+
+
 def _session_user(request: Request):
-    return request.app.state.auth.session_user(request.cookies.get(COOKIE))
+    return request.app.state.auth.session_user(request.cookies.get(COOKIE), touch=request.scope['path'] not in QUIET)
 
 
 def _check_csrf(request: Request):

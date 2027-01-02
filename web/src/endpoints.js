@@ -56,7 +56,7 @@ const local = (iso, minutes) => new Date(Date.parse(iso) + minutes * 60e3).toISO
 /** "Today 14:32", else "13 Dec 02:10" (site time). */
 export function startText(iso, nowIso, minutes, tr, lang) {
   const t = local(iso, minutes), today = local(nowIso, minutes).slice(0, 10);
-  const day = t.slice(0, 10) === today ? tr('ep.today') : dLabel(t.slice(0, 10), lang).replace(/ \d{4}$/, '');
+  const day = t.slice(0, 10) === today ? tr('ep.today_text') : dLabel(t.slice(0, 10), lang).replace(/ \d{4}$/, '');
   return `${day} ${hm(t, lang)}`;
 }
 

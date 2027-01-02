@@ -18,7 +18,8 @@ Services receive `ctx` (on the server: `app.state`, assembled in monishield/inte
   logformats     LogFormatStore     log-formats.toml                                infrastructure/log_format_file.py
   analysisfile   AnalysisStore      analysis.toml                                   infrastructure/analysis_file.py
   loglines       LogLines           newest lines of a service from the files        infrastructure/log_lines.py
-  ingest, imports, alerts, kafka, retention, resets, emails, collectors, endpoints    other application services (calling each other through ctx)
+  incident_store IncidentStore      incidents and their timelines (account database) infrastructure/incident_store.py
+  ingest, imports, alerts, incidents, kafka, retention, resets, emails, collectors, endpoints    other application services (calling each other through ctx)
   checks         ChecksStore        results of the endpoint checks, in the metrics file  infrastructure/checks_store.py (ChecksStore)
   checker        HttpChecker        one check of an address from this server          infrastructure/http_check.py (HttpChecker)
 
@@ -40,6 +41,13 @@ class AccountStore(Protocol):
     def alert_list(self, limit: int) -> list: ...
     def setting_get(self, key: str) -> dict | None: ...
     def setting_delete(self, key: str) -> None: ...
+    def list_users(self) -> list: ...
+
+
+class IncidentStore(Protocol):
+    """Rows of the incidents (infrastructure/incident_store.py). `tx()` yields one transaction with get, latest, live, add, listed,
+    counts, spans, events, last_event, event, noted, others_open and prune."""
+    def tx(self) -> ContextManager: ...
 
 
 class CollectorStore(Protocol):

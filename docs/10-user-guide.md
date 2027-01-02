@@ -144,6 +144,11 @@ form `s3://<bucket>/<prefix>/<YYYY-MM-DD>/` for every provider (`az://<container
 `AZURE_STORAGE_ACCOUNT` / `AZURE_STORAGE_KEY`. Azure needs the `azure` extra (`pip install -e ".[azure]"`; the Docker
 image has it).
 
+### Incidents
+
+Sidebar → **Incidents**: everything that was alerted about, with or without a notification channel. Choose one to read what happened, then
+**Acknowledge** it, write a note and **Resolve** it; most resolve by themselves when the value is normal again. Details: [`15-incidents.md`](15-incidents.md).
+
 ### Notifications
 
 User menu → **Configuration** → *Notifications* section → tick Telegram / Discord / Email, fill in the credentials (bot token + chat ID,

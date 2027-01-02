@@ -36,7 +36,7 @@ test('texts of a row', () => {
 });
 
 test('outages: start in site time, how long, reason', () => {
-  assert.equal(startText('2027-01-02T07:32:00Z', '2027-01-02T08:00:00Z', 420, tr, 'en'), 'ep.today 14:32');
+  assert.equal(startText('2027-01-02T07:32:00Z', '2027-01-02T08:00:00Z', 420, tr, 'en'), 'ep.today_text 14:32');
   assert.equal(startText('2026-12-12T19:10:00Z', '2027-01-02T08:00:00Z', 420, tr, 'en'), '13 Dec 02:10');
   assert.equal(lastedText(20, tr, 'en'), 'ep.dur.m 1');
   assert.equal(lastedText(28 * 60, tr, 'en'), 'ep.dur.m 28');

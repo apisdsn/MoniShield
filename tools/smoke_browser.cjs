@@ -8,7 +8,7 @@ const { chromium } = require('playwright');
 const BASE = process.argv[2] || 'http://127.0.0.1:8777';
 const SHOTS = process.argv[3] || '';
 const PW0 = 'smoke-test-first-password', PW1 = 'Smoke-Test-Second-Password-2026!';
-const PAGES = ['overview', 'command-center', 'trends', 'security', 'root-causes', 'availability', 'pods', 'business', 'tracing', 'raw-logs',
+const PAGES = ['overview', 'command-center', 'incidents', 'trends', 'security', 'root-causes', 'availability', 'pods', 'business', 'tracing', 'raw-logs',
   'services/event-api', 'servers', 'endpoints', 'collectors', 'admin/log-formats', 'admin/analysis', 'admin/users', 'admin/ingest', 'admin/configuration', 'admin/notifications'];
 const RUNS = [{ lang: 'id', source: '' }, { lang: 'id', source: 'kafka' }, { lang: 'id', source: 'collector' }, { lang: 'en', source: '' }];
 
@@ -359,6 +359,43 @@ const RUNS = [{ lang: 'id', source: '' }, { lang: 'id', source: 'kafka' }, { lan
     async function pill() { return Math.round((await page.locator('.fp').boundingBox()).height); }
   }
   await page.setViewportSize({ width: 1280, height: 900 });
+
+  // Incidents (the sample incidents of tools/seed_incidents.py): the first is chosen, acknowledge, add a note, resolve, the tiles filter,
+  // no sideways scroll and 44 px targets on a phone; the sidebar counts the new ones
+  await page.evaluate(() => { localStorage.setItem('lang', 'en'); });
+  await page.goto(BASE + '/incidents');
+  await page.waitForSelector('main .det h2');
+  const badge = async () => Number(await page.evaluate(() => document.querySelector('a[href^="/incidents"] .b')?.textContent ?? 0));
+  const tileNumber = async (i) => Number(await page.locator('main .tile b').nth(i).innerText());
+  await page.waitForFunction(() => document.querySelector('a[href^="/incidents"] .b'));
+  const newBefore = await tileNumber(0);
+  if (newBefore < 3 || (await badge()) !== newBefore) throw new Error(`Incidents: ${newBefore} new, badge ${await badge()}`);
+  await page.locator('main .row:has-text("Payments does not answer")').click();
+  await page.waitForSelector('main .det h2:text-is("Payments does not answer")');
+  await page.locator('main .det button:text-is("Acknowledge")').click();
+  await page.waitForSelector('main .det .log li:has-text("acknowledged this incident")');
+  await page.waitForFunction((n) => Number(document.querySelector('a[href^="/incidents"] .b')?.textContent) === n, newBefore - 1);
+  await page.fill('main .note input', 'Looking at the <b>payment</b> container');
+  await page.locator('main .note button').click();
+  await page.waitForSelector('main .det .log li:has-text("wrote: Looking at the <b>payment</b> container")');
+  await page.locator('main .det button:text-is("Resolve")').click();
+  await page.waitForSelector('main .det button:text-is("Reopen")');
+  await page.locator('main .det button:text-is("Reopen")').click();
+  await page.waitForSelector('main .det button:text-is("Acknowledge")');
+  await page.locator('main .tile').nth(2).click();
+  await page.waitForSelector('main .list h2:text-is("Resolved")');
+  if ((await page.locator('main .row').count()) < 4) throw new Error('Incidents: the resolved filter shows too few');
+  await page.locator('main .tile').nth(2).click();
+  await page.waitForSelector('main .list h2:text-is("Open Incidents")');
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.waitForTimeout(300);
+    const m = await page.evaluate(() => ({ over: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      small: [...document.querySelectorAll('main button, main a.btn, main input')].filter((e) => e.getClientRects().length && e.getBoundingClientRect().height < 43.5).map((e) => e.textContent.trim() || e.tagName) }));
+    if (m.over > 0 || m.small.length) throw new Error(`Incidents at ${width}px: sideways by ${m.over}px, small targets ${m.small}`);
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+  console.log('ok   Incidents: badge, acknowledge, note as text, resolve, reopen, filter tiles, phone');
 
   // Collectors page: the add dialog opens and closes with Esc, creating a collector shows the token and the install command,
   // the new collector is listed and its panel opens (no sideways scroll on a phone either)

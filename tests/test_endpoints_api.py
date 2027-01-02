@@ -259,6 +259,47 @@ def test_alerts_down_and_back_and_certificates_once_per_threshold(tc, sent):
         del sent[:]
 
 
+def test_incidents_are_recorded_without_a_channel(tc, monkeypatch):
+    st = tc.app.state
+    st.cfg = dataclasses.replace(st.cfg, alert_events='endpoint_down,cert_expiring')
+    monkeypatch.setattr(st.alerts, 'after_checks', lambda: None)
+    monkeypatch.setattr(alert_service, 'deliver', lambda *a: pytest.fail('nothing may be sent'))
+    opened = lambda: {(i['kind'], i['state']): i for s in ('open', 'resolved') for i in st.incidents.overview(s)['items']}   # noqa: E731
+    a = create(tc, alert_after=1)
+    st.checker.answers['https://www.example.com/'] = DOWN
+    st.endpoints.run_check(st.endpoints.get(a))
+    assert st.alerts.check_endpoints() == [] and st.alerts.check_endpoints() == []
+    (kind, status), item = next(iter(opened().items()))
+    assert (kind, status, len(opened())) == ('endpoint_down', 'new', 1)
+    assert item['params']['endpoint_id'] == a and item['params']['name'] == 'Website' and item['params']['places'] == ['MoniShield']
+    assert st.auth.setting_get('alert_open') is None                                     # the message is still due when a channel is switched on
+    # no current result: it stays open; answering again closes it
+    real = st.endpoints.watch
+    monkeypatch.setattr(st.endpoints, 'watch', lambda now=None: ({'endpoint_down': {}, 'cert_expiring': {}}, set(), {a}, []))
+    st.alerts.check_endpoints(); assert ('endpoint_down', 'new') in opened()
+    monkeypatch.setattr(st.endpoints, 'watch', real)
+    soon = datetime.datetime.now(UTC) + datetime.timedelta(days=2, hours=1)
+    st.checker.answers['https://www.example.com/'] = dict(cert=dict(expires_at=soon, issuer='x', name_ok=True, problem=None))
+    time.sleep(0.01); st.endpoints.run_check(st.endpoints.get(a)); st.alerts.check_endpoints()
+    assert set(opened()) == {('endpoint_down', 'resolved'), ('cert_expiring', 'new')}
+    # a deleted endpoint leaves nothing open; a switched-off event records nothing
+    st.endpoints.delete(a, {'username': 'admin'}); st.alerts.check_endpoints()
+    assert {s for _, s in opened()} == {'resolved'}
+    st.cfg = dataclasses.replace(st.cfg, alert_events='spike')
+    b = create(tc, name='Other', alert_after=1); st.checker.answers['https://www.example.com/'] = DOWN
+    st.endpoints.run_check(st.endpoints.get(b)); st.alerts.check_endpoints()
+    assert len(opened()) == 2
+
+
+def test_a_sent_alert_shows_on_the_incident(tc, sent):
+    st = tc.app.state
+    a = create(tc, alert_after=1)
+    st.checker.answers['https://www.example.com/'] = DOWN
+    st.endpoints.run_check(st.endpoints.get(a)); st.alerts.check_endpoints()
+    iid = st.incidents.overview()['items'][0]['id']
+    assert [e['action'] for e in st.incidents.detail(iid)['events']].count('sent') == 1
+
+
 def test_the_page_says_when_the_events_are_off(tc):
     tc.app.state.cfg = dataclasses.replace(tc.app.state.cfg, alert_events='spike')
     assert tc.get(URL).json()['alerts_on'] is False

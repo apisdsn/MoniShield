@@ -13,9 +13,9 @@
   import { theme } from '../theme.js';
 
   const DAY = '2026-10-27', PREV = '2026-10-26';
-  const TABS = ['overview', 'command-center', 'trends', 'security', 'root-causes', 'availability', 'pods', 'business', 'tracing', 'raw-logs', 'servers', 'endpoints'];
+  const TABS = ['overview', 'command-center', 'incidents', 'trends', 'security', 'root-causes', 'availability', 'pods', 'business', 'tracing', 'raw-logs', 'servers', 'endpoints'];
   // the same icons as the real sidebar (Sidebar.svelte)
-  const ICON = { overview: 'overview', 'command-center': 'globe', trends: 'trend', security: 'shield', 'root-causes': 'search',
+  const ICON = { overview: 'overview', 'command-center': 'globe', incidents: 'bell', trends: 'trend', security: 'shield', 'root-causes': 'search',
                  availability: 'pulse', pods: 'box', business: 'briefcase', tracing: 'route', 'raw-logs': 'terminal', servers: 'server', endpoints: 'check' };
   // the part of the Configuration group that fits the picture (ConfigDialogs.svelte CONFIG, Sidebar.svelte)
   const CONFIG = [['nav.cfg.storage', 'bucket'], ['nav.cfg.kafka', 'broker'], ['nav.cfg.notif', 'bell'], ['nav.collectors', 'radio']];
