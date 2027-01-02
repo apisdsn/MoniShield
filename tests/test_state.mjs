@@ -1,7 +1,7 @@
 // Page addresses (web/src/state.js): personal data (an IP, a search text) after "#", old addresses still read.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parse, build } from '../web/src/state.js';
+import { parse, build, ADMIN, NO_DATE } from '../web/src/state.js';
 
 const base = { folder: '2026-10-30', module: null, source: 's3' };
 
@@ -42,4 +42,17 @@ test('a pod for Raw Logs goes after "#" and only belongs to that page', () => {
   assert.equal(parse('/security?folder=2026-10-30#pod=web-01').pod, null);
   assert.equal(build({ ...base, tab: 'security', pod: 'web-01' }), '/security?folder=2026-10-30');
   assert.equal(parse('/collectors').tab, 'collectors');
+});
+
+test('the index pages of the shell (stage 71): /services and /configuration', () => {
+  assert.equal(build({ ...base, tab: 'services' }), '/services?folder=2026-10-30');
+  assert.equal(build({ ...base, tab: 'services', source: 'collector' }), '/services?folder=2026-10-30&source=collector');
+  assert.deepEqual([parse('/services?folder=2026-10-30').tab, parse('/services/').tab, parse('/services').service], ['services', 'services', null]);
+  assert.deepEqual([parse('/services/event-api').tab, parse('/services/event-api').service], ['service', 'event-api']);
+  assert.equal(parse('/configuration').tab, 'configuration');
+  assert.equal(ADMIN.includes('configuration'), true);
+  assert.equal(NO_DATE.includes('configuration'), true);
+  assert.equal(NO_DATE.includes('services'), false);
+  // the old addresses of the settings are still read (App.svelte opens their dialog over /configuration)
+  assert.deepEqual([parse('/admin/configuration').tab, parse('/admin/notifications').tab], ['admin/configuration', 'admin/notifications']);
 });

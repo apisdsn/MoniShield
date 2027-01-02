@@ -1126,7 +1126,7 @@ and locations are already handled by the old functions).
 | `svelte` | view components |
 | `chart.js` | charts (same as now, version 4) |
 | `maplibre-gl` | map |
-| `@fontsource/outfit`, `@fontsource/jetbrains-mono` | bundled fonts, no Google Fonts (B09) |
+| `@fontsource/outfit`, `@fontsource/jetbrains-mono`, `@fontsource/geist`, `@fontsource/geist-mono` | bundled fonts, no Google Fonts (B09); Geist in the signed-in app (stage 71) |
 
 **Frontend (build)**: `vite`, `@sveltejs/vite-plugin-svelte`; `flag-icons` and `swagger-ui-dist` (exact versions), whose files are copied to `dist/`.
 

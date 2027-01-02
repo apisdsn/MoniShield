@@ -1,4 +1,4 @@
-<!-- Global search (Stage 24 item 6): the 🔍 button in the header (also Ctrl+K / ⌘K; "/" is already used for the table filter) opens a dialog; type an IP,
+<!-- Global search (Stage 24 item 6): the Search button in the header (also Ctrl+K / ⌘K; "/" is already used for the table filter) opens a dialog; type an IP,
      account, requestId, or a URL fragment -> GET /api/v1/search?q=…&folder=… (the currently selected folder). Results grouped
      by kind; Enter / click opens the target page with its table filter filled in (?cari=…). All result text = plain text. -->
 <script>
@@ -11,6 +11,7 @@
   import Icon from './Icon.svelte';
 
   let { folder = null } = $props();
+  const KEYS = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform || '') ? '⌘K' : 'Ctrl K';
   let open = $state(false), q = $state(''), res = $state(null), busy = $state(false), error = $state(null), active = $state(0);
   let timer, seq = 0, btn = $state();
 
@@ -53,7 +54,9 @@
 </script>
 
 <svelte:window onkeydown={onKey} />
-<button bind:this={btn} class="icon-btn" onclick={show} aria-label={$t('gs.open')} title={$t('gs.open')} aria-keyshortcuts="Control+K Meta+K"><Icon name="search" size={17} /></button>
+<button bind:this={btn} class="sbtn" onclick={show} aria-label={$t('gs.open')} title={$t('gs.open')} aria-keyshortcuts="Control+K Meta+K">
+  <Icon name="search" size={17} /><span class="word">{$t('gs.button')}</span><span class="keys" aria-hidden="true">{KEYS}</span>
+</button>
 
 <Dialog bind:open title={$t('gs.title')} returnFocus={btn}>
   <label for="gs-q" class="sr-only">{$t('gs.title')}</label>
@@ -78,6 +81,14 @@
 </Dialog>
 
 <style>
+  .sbtn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: var(--touch); min-width: var(--touch); padding: 0 12px;
+    border: 0; border-radius: var(--r-ctl); background: transparent; color: var(--fg); font-size: 0.875rem; font-weight: 500; white-space: nowrap; cursor: pointer;
+  }
+  .sbtn:hover { background: var(--nav-hover); }
+  .keys { font-size: 0.75rem; font-weight: 400; color: var(--muted); }
+  @media (max-width: 1100px) { .keys { display: none; } }
+  @media (max-width: 1000px) { .word { display: none; } .sbtn { padding: 0; } }
   input { width: 100%; }
   .hint { margin: 6px 0 10px; font-size: 0.75rem; }
   .grp { margin: 12px 0 4px; font-size: 0.75rem; font-weight: 600; color: var(--th-fg); }

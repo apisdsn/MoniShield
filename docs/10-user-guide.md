@@ -13,11 +13,20 @@ in the [README](../README.md); server deployment in [`07-deploy-vps.md`](07-depl
 
 ## Day-to-day use
 
-### Language and theme
+### Menu and header
 
-Both are in the page header, in front of the user button: the globe button (shows `ID` or `EN`) opens the language menu,
-and the button next to it (a moon in the dark theme, a sun in the light theme) turns the dark theme on or off. The choice is kept per browser. On very wide screens (above The same two controls are on the sign-in page and the home page.
-2200 px) the app is drawn larger automatically.
+The menu on the left has four groups: **Monitor** (Overview, Command Center, Incidents), **Investigate** (Security, Root Causes,
+Request Tracing, Raw Logs), **Performance** (Trends, Availability, Business) and **Infrastructure** (Servers, Pods or Containers,
+Endpoints). At its bottom are **Services** (every service of the chosen day with its lines, errors, warnings and requests; a row
+opens the service) and, for admins, **Configuration**. The button next to the logo folds the menu into a narrow icon rail
+(remembered in this browser). A number marks new incidents and attack source IPs. On a phone the menu opens from the button at
+the top left.
+
+The header shows where you are (for example *Investigate / Security*), then the data source (when there is more than one), the
+log day, **Search** (`Ctrl+K`, `⌘K` on a Mac), **Sync** (admins) and your avatar. The avatar opens the user menu: **Language**
+(EN or ID), **Theme** (light or dark), Reload, Account Email, Change Password, API Documentation and Sign Out, with the time zone
+of all times and the state of the last ingest below. Language and theme are kept per browser; the sign-in page and the home page
+have their own two buttons for them. On very wide screens (above 2200 px) the app is drawn larger automatically.
 
 ### New log folders
 
@@ -82,12 +91,12 @@ kept.
 
 ### Configuration
 
-Sidebar → **Configuration** (admins). Every item opens as a pop-up over the current page: **Object Storage**
-(provider, keys, region, automatic sync), **Kafka Broker**, **GeoIP**, **Mail Server**,
-**Notifications**, **Block List**, **Data Retention** and **Server Keys**. Each has **Save** and, where it
-applies, **Test connection**. The sidebar groups (Analysis, Services, Configuration) fold open and closed with the
-arrow next to their name; the choice is kept per browser. The addresses `/admin/configuration` and
-`/admin/notifications` (and the old `#/…` ones) open the matching pop-up. **Save writes directly to the `.env` file** (existing lines are replaced,
+Menu → **Configuration** (admins) lists every setting in five groups: **Data Sources** (Collectors, Object Storage, Kafka
+Broker, Ingest & Import), **Analysis** (Log Formats, Analysis Settings, GeoIP), **Alerts** (Notifications, Mail Server), **Access**
+(Manage Users, Block List) and **System** (Data Retention, Home Page, Server Keys). Collectors, Ingest & Import, Log Formats,
+Analysis Settings and Manage Users are pages; the other items open as a pop-up over the list, each with **Save** and, where it
+applies, **Test connection**. The addresses `/admin/configuration` and
+`/admin/notifications` (and the old `#/…` ones) open the matching pop-up over Configuration. **Save writes directly to the `.env` file** (existing lines are replaced,
 comments are kept) and takes effect immediately without a restart; **Remove from .env** disables the line (default value).
 All URLs/addresses of external services and limits that used to be hard-coded are also in `.env` (section 10 of `.env.example`:
 `S4_URL_*`, `S4_TELEGRAM_API`, `S4_*_MAX_AGE_DAYS`, …). The server must be allowed to write `.env`. Credentials are never shown again
@@ -146,12 +155,12 @@ image has it).
 
 ### Incidents
 
-Sidebar → **Incidents**: everything that was alerted about, with or without a notification channel. Choose one to read what happened, then
+Menu → **Incidents**: everything that was alerted about, with or without a notification channel. Choose one to read what happened, then
 **Acknowledge** it, write a note and **Resolve** it; most resolve by themselves when the value is normal again. Details: [`15-incidents.md`](15-incidents.md).
 
 ### Notifications
 
-User menu → **Configuration** → *Notifications* section → tick Telegram / Discord / Email, fill in the credentials (bot token + chat ID,
+**Configuration** → *Notifications* → tick Telegram / Discord / Email, fill in the credentials (bot token + chat ID,
 webhook URL, or SMTP server), **Save**, then **Send test**. Sent on: spikes (≥ 2× the average of 7 comparable folders),
 critical attacks, failed ingest, S3 sync problems, today's log folder not arrived yet (the hour can be set), a failed backup,
 three server events and two endpoint events (below), and — if ticked — the **daily summary** of every new S3 folder. Messages contain only numbers and links, **no IP addresses**;
@@ -212,7 +221,7 @@ a new password straight away.
 
 ### Account email
 
-Every user can change their own email under user menu (⋯) → *Account email*; like *Change password*, it opens as a
+Every user can change their own email under user menu → *Account Email*; like *Change password*, it opens as a
 pop-up over the current page. It needs the mail server.
 
 1. Enter the new email and your current password, then *Send verification codes*.
@@ -385,7 +394,7 @@ application log. Open **Configuration** → **Analysis Settings** (admin) to cha
 
 ### Raw Logs
 
-**Raw Logs** (Analysis group) shows the original lines of the services for the date in the header, exactly as they were
+**Raw Logs** (Investigate group) shows the original lines of the services for the date in the header, exactly as they were
 written. Type what to look for and pick a mode:
 
 - **Text**: words, upper or lower case does not matter (`verify-otp`).
@@ -415,7 +424,7 @@ Change Inputs, then run the upgrade command on the server. Details of what is co
 
 ### Endpoints
 
-**Endpoints** in the sidebar shows whether addresses answer and when their certificates expire, checked from MoniShield and from
+**Endpoints** in the menu shows whether addresses answer and when their certificates expire, checked from MoniShield and from
 collectors. Administrators add them with **Add Endpoint**. See [`14-endpoints.md`](14-endpoints.md).
 
 ### Collectors

@@ -473,7 +473,7 @@
   .empty { display: grid; justify-items: center; gap: 8px; text-align: center; max-width: 560px; margin: 24px auto; padding: 32px 24px; color: var(--muted); }
   .empty h2 { font-size: 1.125rem; font-weight: 600; color: var(--heading); text-transform: none; }
   .empty p { margin: 0 0 8px; }
-  .panel { position: sticky; top: 96px; }
+  .panel { position: sticky; top: 77px; }
   .panel > header { margin-bottom: 6px; }
   .panel h2 { font-size: 1.0625rem; text-transform: none; overflow-wrap: anywhere; }
   .pst { margin: 0 0 10px; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: 0.8125rem; }

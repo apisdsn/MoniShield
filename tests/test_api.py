@@ -791,7 +791,7 @@ def test_old_api_paths_are_gone_and_app_paths_serve_the_web_app(client):
     paths = client.get('/api/v1/openapi.json', headers=X).json()['paths']
     assert '/api/v1/admin/imports' in paths and '/api/v1/folders/{folder}/command-center' in paths
     if os.path.isdir(os.path.join(config.V2_DIR, 'web', 'dist')):   # built web app: app addresses are plain paths
-        for page in ('/security?folder=2026-01-05', '/services/coredns', '/admin/users', '/command-center'):
+        for page in ('/security?folder=2026-01-05', '/services', '/services/coredns', '/configuration', '/admin/users', '/command-center'):
             r = client.get(page)
             assert r.status_code == 200 and r.headers['content-type'].startswith('text/html') and '<div id="app"' in r.text, page
         assert client.get('/assets/not-there.js').status_code == 404 and client.get('/api/v1/not-there', headers=X).status_code == 404

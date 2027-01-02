@@ -1,4 +1,4 @@
-<!-- App shell (DRD §2, §6, §8, §9): login/forced password change -> dashboard. Sidebar + sticky toolbar + content.
+<!-- App shell (DRD §2, §6, §8, §9): login/forced password change -> dashboard. Menu + sheet (sticky header, heading, content).
      Dashboard data is not loaded before login (DRD §6.9). Data pages are mounted per tab (pages/*.svelte). -->
 <script>
   import { onMount, tick, untrack } from 'svelte';
@@ -110,6 +110,12 @@
 
   // very wide screens: the signed-in app is drawn larger (scale.js); the public home page and the sign-in screens stay at 1
   $effect(() => { if (screen === 'app') return followScale(); });
+  // the look of the signed-in app (theme.css [data-look='sheet']); the home page and the sign-in screens keep their own
+  $effect.pre(() => {
+    if (screen !== 'app') return;
+    document.documentElement.dataset.look = 'sheet';
+    return () => { delete document.documentElement.dataset.look; };
+  });
 
   // back/forward between the home page and the app (links between them reload the page: data-reload)
   $effect(() => {
@@ -126,7 +132,7 @@
   const folder = $derived(folders.some((f) => f.folder === $route.folder) ? $route.folder : folders[0]?.folder ?? null);
   const folderInfo = $derived(folders.find((f) => f.folder === folder) || null);
   const isAdminTab = $derived(ADMIN.includes($route.tab));
-  // Incidents, Endpoints and the Servers page (collectors' metrics): no folder, no data source (their sidebar entries sit in the Analysis group)
+  // Incidents, Endpoints and the Servers page (collectors' metrics): no folder, no data source
   const NO_FOLDER = ['incidents', 'servers', 'endpoints'];
   const isDataTab = $derived(!isAdminTab && !NO_FOLDER.includes($route.tab));
   const noSource = $derived(NO_DATE.includes($route.tab));   // the source switch does not apply there
@@ -136,11 +142,11 @@
     openAccount($route.tab);
     go({ tab: 'overview', service: null, q: null }, { replace: true });
   });
-  // #/admin/configuration and #/admin/notifications (old Indonesian addresses too): the matching configuration pop-up
+  // /admin/configuration and /admin/notifications (old addresses): the matching configuration pop-up over /configuration
   $effect(() => {
     if (screen !== 'app' || ($route.tab !== 'admin/configuration' && $route.tab !== 'admin/notifications')) return;
     if (me?.role === 'admin') openConfig($route.tab === 'admin/notifications' ? 'notif' : 'storage');
-    go({ tab: 'overview', service: null, q: null }, { replace: true });
+    go({ tab: 'configuration', service: null, q: null }, { replace: true });
   });
 
   // folder in the address does not exist -> newest folder + notice (DRD §1.3); no folder -> newest folder in the address
@@ -150,7 +156,7 @@
     go({ folder }, { replace: true });
   });
 
-  // folder summary: sidebar (services, badges) and subtitle. The old list stays visible until the new one arrives (§6.5).
+  // folder summary: menu badge, status line and the Services page. The old list stays visible until the new one arrives (§6.5).
   let sumSeq = 0;
   async function loadSummary(f) {
     const my = ++sumSeq;
@@ -165,10 +171,10 @@
     void reloadKey;
     if (screen === 'app' && folder) loadSummary(folder);
   });
-  // service tab not present in the selected folder -> Overview (old)
+  // service not present in the selected folder -> the list of services
   $effect(() => {
     if (screen === 'app' && summary?.folder === folder && $route.tab === 'service' && !summary.services.some((s) => s.service === $route.service))
-      go({ tab: 'overview' }, { replace: true });
+      go({ tab: 'services' }, { replace: true });
   });
   // folder change: scroll position to top (DRD §6.1)
   $effect(() => {
@@ -204,6 +210,8 @@
     if (r.tab === 'overview') return $t('title.overview');
     if (r.tab === 'service') return sysName(r.service);
     if (r.tab === 'ip') return $t('ipp.title', { ip: r.service });
+    if (r.tab === 'services') return $t('nav.services');
+    if (r.tab === 'configuration') return $t('nav.config');
     if (r.tab === 'admin/users') return $t('menu.users');
     if (r.tab === 'admin/ingest') return $t('menu.ingest');
     if (r.tab === 'collectors') return $t('nav.collectors');
@@ -212,8 +220,9 @@
     if (r.tab === 'pods' && meta?.containers && meta.source === 'collector') return $t('tab.containers');
     return $t(`tab.${r.tab}`);
   });
-  // Trends covers every folder: one line under the header says so
-  const subtitle = $derived(isDataTab && folder && $route.tab === 'trends' ? $t('sub.trends', { n: num(folders.length, $lang) }) : '');
+  // a line of text under the title: Trends covers every folder; the settings are for admins
+  const lead = $derived(isDataTab && folder && $route.tab === 'trends' ? $t('sub.trends', { n: num(folders.length, $lang) })
+    : $route.tab === 'configuration' && me?.role === 'admin' ? $t('cfg.lead') : '');
   // the date picker's tooltip: what the folder holds and when it was computed (redesign 2026-10-27: the date is shown once)
   const pickerInfo = $derived.by(() => {
     if (!folderInfo) return '';
@@ -292,15 +301,15 @@
 {:else}
   <a class="skip" href="#main" onclick={(e) => { e.preventDefault(); document.getElementById('main')?.focus(); }}>{$t('ui.skip')}</a>
   <aside id="side" class="side" class:open={drawer} class:collapsed aria-label={$t('nav.label')}>
-    <Sidebar route={{ ...$route, folder }} {summary} ingest={meta?.ingest} onpick={() => (drawer = false)} {collapsed} ontoggle={toggleSide} admin={me?.role === 'admin'} containers={!!meta?.containers && meta.source === 'collector'} />
+    <Sidebar route={{ ...$route, folder }} {summary} onpick={() => (drawer = false)} onclose={closeDrawer} {collapsed} ontoggle={toggleSide} admin={me?.role === 'admin'} containers={!!meta?.containers && meta.source === 'collector'} />
   </aside>
   {#if drawer}<button class="backdrop" aria-label={$t('nav.close')} onclick={closeDrawer}></button>{/if}
 
   <div class="wrap" class:collapsed inert={drawer || undefined}>
     <Header {me} route={{ ...$route, folder }} {folders} {folder} showDate={!NO_DATE.includes($route.tab)} folderDisabled={$route.tab === 'trends' || !isDataTab}
       sources={noSource ? [] : meta?.sources || []} source={$route.source} onsource={setSource} onfolder={setFolder} folderInfo={pickerInfo} onreload={reload} {onsynced} onlogout={logout} onmenu={openDrawer} drawerOpen={drawer} bind:menuBtn
-      {title} sysTitle={$route.tab === 'service'} {status} bind:titleEl={h1} />
-    {#if subtitle}<p class="sub"><span class="dot ok" aria-hidden="true"></span>{subtitle}</p>{/if}
+      {title} sysTitle={$route.tab === 'service'} {status} {lead} bind:titleEl={h1} ingest={meta?.ingest} containers={!!meta?.containers && meta.source === 'collector'} />
+    <div class="body">
 
     {#if $offline}
       <div class="band err" role="alert">
@@ -333,12 +342,14 @@
       {/if}
 
       <!-- folder-wide totals: not on Trends (many days) nor on one service / one IP, whose own numbers would contradict them -->
-      {#if isDataTab && folders.length && !['trends', 'service', 'ip'].includes($route.tab)}<VolumeBand {folders} {folder} {summary} />{/if}
+      {#if isDataTab && folders.length && !['services', 'trends', 'service', 'ip'].includes($route.tab)}<VolumeBand {folders} {folder} {summary} />{/if}
 
       {#if isAdminTab && me.role !== 'admin'}
         <EmptyState title={$t('state.no_access')} text={$t('state.no_access_text')}>
           <a class="btn" href={build({ tab: 'overview', service: null, folder, module: null })}>{$t('action.to_overview')}</a>
         </EmptyState>
+      {:else if $route.tab === 'configuration'}
+        <Lazy of="configuration" {onready} />
       {:else if $route.tab === 'admin/users'}
         <Lazy of="admin-users" {me} onme={refreshMe} {onready} />
       {:else if $route.tab === 'admin/ingest'}
@@ -363,6 +374,8 @@
         {#key $route.tab + '/' + ($route.service || '')}
           {#if $route.tab === 'overview'}
             <Lazy of="overview" {folder} {summary} {reloadKey} {onready} containers={!!meta?.containers && meta.source === 'collector'} />
+          {:else if $route.tab === 'services'}
+            <Lazy of="services" {folder} {summary} />
           {:else if $route.tab === 'security'}
             <Lazy of="security" {folder} hosts={meta?.hosts || {}} {reloadKey} {onready} />
           {:else if $route.tab === 'root-causes'}
@@ -393,6 +406,7 @@
         {/key}
       {/if}
     </main>
+    </div>
   </div>
 {/if}
 {#if screen === 'app'}<AccountDialogs onme={refreshMe} returnFocus={menuBtn} />{#if me?.role === 'admin'}<ConfigDialogs returnFocus={menuBtn} />{/if}{/if}
@@ -405,17 +419,23 @@
   }
   .skip:focus { top: 12px; }
   .side {
-    position: fixed; inset: 0 auto 0 0; width: var(--side-w); background: var(--side-bg); border-right: 1px solid var(--line);
-    display: flex; flex-direction: column; padding: 18px 12px; gap: 14px; z-index: 30;
+    position: fixed; inset: 0 auto 0 0; width: var(--side-w); background: var(--bg); display: flex; flex-direction: column;
+    padding: 14px 12px 12px; gap: 16px; z-index: 30; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent;
   }
-  .wrap { margin-left: var(--side-w); padding: 0 min(28px, calc(36px / var(--ui-scale, 1))) 40px; }   /* the side gutter stays under 40 px on screen when the app is scaled up */
-  .sub { margin: 0 4px 16px; color: var(--muted); font-size: 0.78rem; text-align: right; }
+  /* the content is a sheet next to the menu; the window scrolls, not the sheet */
+  .wrap {
+    margin: 10px 10px 10px var(--side-w); min-height: calc(100vh / var(--ui-scale, 1) - 20px); min-width: 0;
+    background: var(--sheet); border: 1px solid var(--line); border-radius: var(--r-card);
+    /* the side padding of the sheet (header, heading and content); with the margin it stays under 40 px on screen when the app is scaled up */
+    --pad: min(32px, calc(56px / var(--ui-scale, 1) - 24px));
+  }
+  .body { padding: 0 var(--pad) 32px; }
   main:focus { outline: none; }
   .cmpnote { margin: 0 0 12px; font-size: 0.8125rem; color: var(--muted); }
   .center { min-height: 100vh; display: grid; place-items: center; padding: 16px; }
   .band {
     display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
-    padding: 10px 16px; border-radius: 14px; margin: 8px 0 14px; font-size: 0.875rem;
+    padding: 10px 16px; border-radius: var(--r-card); margin: 0 0 14px; font-size: 0.875rem;
   }
   .band a { display: inline-flex; align-items: center; min-height: var(--touch); }
   .band.err { background: color-mix(in srgb, var(--err) 16%, var(--card)); box-shadow: inset 3px 0 0 var(--err); }
@@ -433,11 +453,9 @@
   @media (max-width: 900px) {
     .side {
       width: min(300px, 86vw); transform: translateX(-100%); visibility: hidden; transition: transform 0.15s, visibility 0.15s;
-      box-shadow: var(--glow); overflow-y: auto;
     }
-    .side.open { transform: none; visibility: visible; transition: transform 0.15s, visibility 0s; }   /* visible immediately so it can be focused */
-    .backdrop { display: block; position: fixed; inset: 0; z-index: 25; background: rgba(0, 0, 0, 0.45); border: 0; }
-    .wrap { margin-left: 0; padding: 0 16px 32px; }
-    .sub { text-align: left; margin: -4px 0 14px; }
+    .side.open { transform: none; visibility: visible; transition: transform 0.15s, visibility 0s; box-shadow: var(--pop-shadow); }   /* visible immediately so it can be focused */
+    .backdrop { display: block; position: fixed; inset: 0; z-index: 25; background: var(--veil); border: 0; }
+    .wrap { margin: 0; min-height: calc(100vh / var(--ui-scale, 1)); border: 0; border-radius: 0; --pad: 20px; }
   }
 </style>

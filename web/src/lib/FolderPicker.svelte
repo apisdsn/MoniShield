@@ -1,5 +1,5 @@
-<!-- Log day picker of the header (DRD §6.1, stage 65): one 44 px pill with the previous arrow, the date button and the next
-     arrow; the button opens a calendar of the days that have logs. The date shown is the day the logs cover (format.js logDay),
+<!-- Log day picker of the header (DRD §6.1, stage 65): the previous arrow, the date button and the next arrow, 44 px high;
+     the button opens a calendar of the days that have logs. The date shown is the day the logs cover (format.js logDay),
      the same for every source; the folder name stays in addresses. The source is the switch next to it, and the log period and
      update time are in the tooltip (`info`). Shortcuts [ ] in App (off while the calendar is open). Disabled in Trends. -->
 <script>
@@ -108,26 +108,21 @@
 
 <style>
   .fpw { position: relative; display: flex; min-width: 0; }
-  /* the same 44 px box as the other header controls; the arrows and the date button sit inside it */
-  .fp { flex: 1; display: flex; align-items: center; gap: 2px; min-width: 0; height: var(--touch); padding: 3px; border: 1px solid var(--line-strong); border-radius: var(--r-ctl); background: var(--bg2); }
-  .fp.open { border-color: var(--accent); box-shadow: 0 0 0 3px var(--seg-on); }
+  /* 44 px high like the other header controls, without a box of its own (stage 71) */
+  .fp { flex: 1; display: flex; align-items: center; min-width: 0; height: var(--touch); }
   button {
     position: relative; height: 100%; display: inline-flex; align-items: center; justify-content: center;
-    border: 0; border-radius: calc(var(--r-ctl) - 3px); background: transparent; color: var(--fg); cursor: pointer;
+    border: 0; border-radius: var(--r-ctl); background: transparent; color: var(--fg); cursor: pointer;
   }
-  button::after { content: ''; position: absolute; inset: -4px 0; }   /* the hit area reaches the border: 44 px high */
-  .arrow { flex: none; width: 40px; padding: 0; }
-  .arrow::after { inset: -4px -2px; }
-  .date { flex: 1 1 auto; min-width: 0; gap: 8px; padding: 0 10px; font-size: 0.875rem; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .date :global(svg) { color: var(--accent-text); }
-  .val { min-width: 94px; text-align: center; }
-  button:hover:not(:disabled) { background: var(--ctl-hover); }
+  .arrow { flex: none; width: 44px; padding: 0; }
+  .date { flex: 1 1 auto; min-width: 0; gap: 8px; padding: 0 8px; font-size: 0.875rem; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .val { min-width: 84px; text-align: center; }
+  button:hover:not(:disabled) { background: var(--nav-hover); }
+  @media (max-width: 360px) { .date { padding: 0 2px; gap: 6px; } .val { min-width: 0; } }
   .open .date, .open .date:hover:not(:disabled) { background: var(--seg-on); }
   button:disabled { cursor: not-allowed; color: var(--off); }
   .dis .date, .dis .date :global(svg) { color: var(--muted); }
-  /* focus: one ring around the whole pill, the same as on the other header controls */
-  button:focus-visible { outline: none; }
-  .fp:has(:focus-visible:not([data-quiet])) { outline: 2px solid var(--focus); outline-offset: 2px; }
+  button:focus-visible { outline-offset: -2px; }
   .sum { border-top: 1px solid var(--line); padding-top: 12px; height: 55px; display: flex; flex-direction: column; gap: 2px; }
   .l1 { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.875rem; line-height: 20px; }
   .l1 b { font-weight: 600; }

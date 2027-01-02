@@ -51,7 +51,7 @@
   @media (max-width: 900px), (pointer: coarse) { .rm { width: var(--touch); height: var(--touch); } }
   .menu {
     position: fixed; z-index: 70; background: var(--card); border: 1px solid var(--line-strong); border-radius: 14px;
-    box-shadow: var(--glow); padding: 6px; display: flex; flex-direction: column;
+    box-shadow: var(--pop-shadow); padding: 6px; display: flex; flex-direction: column;
   }
   .menu button {
     all: unset; box-sizing: border-box; padding: 9px 12px; border-radius: 10px; cursor: pointer; min-height: var(--touch);

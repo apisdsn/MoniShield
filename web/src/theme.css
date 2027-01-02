@@ -6,6 +6,11 @@
 @import '@fontsource/outfit/latin-600.css';
 @import '@fontsource/outfit/latin-700.css';
 @import '@fontsource/jetbrains-mono/latin-400.css';
+/* the signed-in app (data-look='sheet', below); a font file is only fetched when text uses it */
+@import '@fontsource/geist/latin-400.css';
+@import '@fontsource/geist/latin-500.css';
+@import '@fontsource/geist/latin-600.css';
+@import '@fontsource/geist-mono/latin-400.css';
 
 /* Dark theme (default, ASSUMPTION D2)
    Palette C "Grafit netral" (owner choice 2026-10-27): neutral graphite background, flat cards a few steps lighter, teal
@@ -150,6 +155,120 @@
   --c6: #0891b2; --c7: #4f46e5; --c8: #c026d3; --c9: #3b82f6; --c10: #8b5cf6;
   --pop-shadow: 0 18px 40px rgba(15, 23, 32, 0.18);
   color-scheme: light;
+}
+
+/* The signed-in app (stage 71, style "Sheet"): a flat white (or near-black) sheet on a tinted ground, hairlines instead of
+   shadows, Geist. App.svelte sets data-look='sheet' on <html>; the home page and the sign-in screens keep the tokens above.
+   The second block must set every token of the first one: the first also applies to the light theme (same specificity as
+   :root[data-theme='light'] and later in the file). tools/check_contrast.mjs checks both. */
+:root[data-look='sheet'] {
+  --sheet: #111515;
+  --label: #c3cdcb;
+  --sel: #1a2120;
+  --wash: #15302d;
+  --veil: rgba(0, 0, 0, 0.62);
+  --on: #04201c;
+  --bg: #0a0d0d;
+  --bg2: #111515;
+  --card: #111515;
+  --card2: #0a0d0d;
+  --fg: #edf2f1;
+  --muted: #91a09d;
+  --line: #222a29;
+  --line-strong: #62716e;
+  --accent: #2dd4bf;
+  --accent-text: #2dd4bf;
+  --err: #ff6b7f;
+  --warn: #f0a742;
+  --side-bg: #0a0d0d;
+  --page-bg: #0a0d0d;
+  --nav-fg: #c3cdcb;
+  --nav-hover: rgba(255, 255, 255, 0.05);
+  --kpi-label: #c3cdcb;
+  --heading: #edf2f1;
+  --th-fg: #91a09d;
+  --th-bg: #111515;
+  --code-fg: #c3cdcb;
+  --pre-bg: #0a0d0d;
+  --row-hover: #162523;
+  --row-line: #222a29;
+  --card-bg: #111515;
+  --card-border: #222a29;
+  --badge-fg: #ff6b7f;
+  --brand-fg: #04201c;
+  --seg-on: #15302d;
+  --scroll-thumb: #222a29;
+  --icon-bg: #0a0d0d;
+  --icon-border: #222a29;
+  --chip-bg: #0a0d0d;
+  --glow: none;
+  --pop-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
+  --chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%2391a09d' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --r-card: 14px;
+  --r-box: 10px;
+  --r-ctl: 10px;
+  --side-w: 232px;
+  --side-w-c: 64px;
+  --font: 'Geist', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+:root[data-look='sheet'][data-theme='light'] {
+  --sheet: #ffffff;
+  --label: #36423f;
+  --sel: #ffffff;
+  --wash: #dcefec;
+  --veil: rgba(8, 16, 15, 0.42);
+  --on: #ffffff;
+  --bg: #f2f4f4;
+  --bg2: #ffffff;
+  --card: #ffffff;
+  --card2: #f2f4f4;
+  --fg: #101817;
+  --muted: #5f6d6a;
+  --line: #e4e9e8;
+  --line-strong: #7f8e8b;
+  --accent: #0f766e;
+  --accent-text: #0f766e;
+  --err: #c8203b;
+  --warn: #b4580a;
+  --side-bg: #f2f4f4;
+  --page-bg: #f2f4f4;
+  --nav-fg: #36423f;
+  --nav-hover: rgba(16, 24, 23, 0.05);
+  --kpi-label: #36423f;
+  --heading: #101817;
+  --th-fg: #5f6d6a;
+  --th-bg: #ffffff;
+  --code-fg: #36423f;
+  --pre-bg: #f2f4f4;
+  --row-hover: #eef5f4;
+  --row-line: #e4e9e8;
+  --card-bg: #ffffff;
+  --card-border: #e4e9e8;
+  --badge-fg: #c8203b;
+  --brand-fg: #ffffff;
+  --seg-on: #dcefec;
+  --scroll-thumb: #e4e9e8;
+  --icon-bg: #f2f4f4;
+  --icon-border: #e4e9e8;
+  --chip-bg: #f2f4f4;
+  --glow: none;
+  --pop-shadow: 0 16px 40px rgba(8, 20, 18, 0.18);
+  --chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%235f6d6a' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --r-card: 14px;
+  --r-box: 10px;
+  --r-ctl: 10px;
+  --side-w: 232px;
+  --side-w-c: 64px;
+  --font: 'Geist', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+:root[data-look='sheet'] { scroll-padding-top: 77px; }   /* a target scrolled to is not under the sticky header */
+:root[data-look='sheet'] body { letter-spacing: -0.005em; }
+:root[data-look='sheet'] dialog.card { box-shadow: var(--pop-shadow); }
+@media (max-width: 900px) {
+  :root[data-look='sheet'] { scroll-padding-top: 112px; }
+  :root[data-look='sheet'] body { background: var(--sheet); }
 }
 
 /* Base */

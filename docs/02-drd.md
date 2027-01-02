@@ -130,6 +130,19 @@ Changed:
   role, "Change password", then for admins "Manage users" and "Ingest & import", then "Sign out". Standard menu
   pattern: `Enter`/`Space` opens, arrows move, `Esc` closes and returns focus.
 
+### 2.4 Shell of stage 71 (replaces §1.1 and §2.1–§2.3 where they differ)
+
+Style "Sheet" for the signed-in app only (`data-look='sheet'`, `web/src/theme.css`): a tinted ground, the menu (232 px, icon
+rail 64 px) on it, and the content as one sheet with a hairline border and 14 px corners; flat cards, Geist and Geist Mono.
+The home page and the sign-in screens keep their look.
+
+- **Menu** (`web/src/menu.js`): Monitor, Investigate, Performance, Infrastructure, then Services and Configuration at the bottom.
+  Services and settings are no longer listed in the menu: they have the index pages `/services` and `/configuration`.
+- **Header** (first row of the sheet, sticky, 61 px): breadcrumb; data source; log day; Search; Sync; user menu. Phone: menu
+  button, page name, Search, Sync, avatar, and a second row with source and day. The title and status line scroll with the page.
+- **User menu**: a small dialog with the language and theme choices, account items, Sign Out, time zone and last ingest.
+  Manage Users and Ingest & Import are in Configuration.
+
 ### 2.2 Narrow screen (≤ 900 px)
 
 See §8.

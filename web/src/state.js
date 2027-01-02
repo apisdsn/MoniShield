@@ -2,17 +2,20 @@
 //   /<tab>?folder=YYYY-MM-DD&module=<module>#search=<text>   tabs: TABS below
 //   /command-center?…&layer=<layer>&country=<cc>   the map filter (Stage 64); another folder or source starts without it
 // ?source=kafka or ?source=collector shows that data source (own database); no ?source = S3. It stays when moving between pages.
+//   /services?folder=…          the services of a day (index page)
 //   /services/<name>?folder=…   one service        /ips?folder=…#ip=<ip>   IP profile (the IP is kept in `service`)
 // Personal data (an IP, a search text) goes after "#" (owner request 2026-10-30): browsers never send that part to a
 // server, so it stays out of the server and CDN logs while the address can still be bookmarked and shared. Old
 // addresses (/ips/<ip>, ?search=) are still read and rewritten to the new form.
+//   /configuration                                     the settings (admins)
 //   /admin/users, /admin/ingest, /collectors          admin screens
 // #pod=<host or pod> on /raw-logs: the page opens with that pod's lines (the Collectors page links to it); #svc=<service> adds one service
 //   (the Servers page links to a container's lines)
 //   /endpoints   addresses that are checked; #e=<id> opens one (no folder; not about a data source)
 //   /incidents#i=<id>   recorded alerts (not about a date or data source); #i= opens one
 //   /servers   load of the servers and containers that collectors report (no folder; not about a data source)
-//   /password, /email, /admin/configuration, /admin/notifications   open a pop-up over the Overview (App.svelte)
+//   /password, /email                  open a pop-up over the Overview (App.svelte)
+//   /admin/configuration, /admin/notifications   old addresses: their pop-up over /configuration
 //   /login?next=<app address>   sign-in page (App.svelte); afterwards the app goes to `next` (only an app address)
 //   /   public home page (pages/Landing.svelte, no sign-in): what MoniShield is, the coarse traffic map, "Sign in"
 // #search=<text> fills the target table's filter from the global search (dropped when switching tabs).
@@ -24,11 +27,11 @@ import { writable, get } from 'svelte/store';
 import { setSource } from './api.js';
 import { LAYERS } from './pathFlow.js';
 
-export const TABS = ['overview', 'command-center', 'incidents', 'trends', 'security', 'root-causes', 'availability', 'pods', 'business', 'tracing', 'raw-logs', 'servers', 'endpoints'];
-export const ADMIN = ['admin/users', 'admin/ingest', 'collectors', 'admin/log-formats', 'admin/analysis'];
+export const TABS = ['overview', 'services', 'command-center', 'incidents', 'trends', 'security', 'root-causes', 'availability', 'pods', 'business', 'tracing', 'raw-logs', 'servers', 'endpoints'];
+export const ADMIN = ['configuration', 'admin/users', 'admin/ingest', 'collectors', 'admin/log-formats', 'admin/analysis'];
 /** Pages that do not depend on the chosen date: the header hides the date picker there (the source switch is hidden on the same
  *  pages and on the Servers page by App.svelte). Servers has its own range; Collectors, Log Formats and Analysis Settings are not per date. */
-export const NO_DATE = ['incidents', 'servers', 'endpoints', 'collectors', 'admin/log-formats', 'admin/analysis'];
+export const NO_DATE = ['incidents', 'servers', 'endpoints', 'configuration', 'collectors', 'admin/log-formats', 'admin/analysis'];
 export const SOURCES = ['s3', 'kafka', 'collector'];   // data sources (the API's ?source=); S3 is the default and is not written to the address
 const DIALOGS = ['password', 'email', 'admin/configuration', 'admin/notifications'];
 const SERVER = /^\/(api|map|swagger|assets|fonts|flags)(\/|$)/;   // paths the server answers itself (never app pages)

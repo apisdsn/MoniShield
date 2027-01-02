@@ -296,7 +296,7 @@
   .bar .btn { display: inline-flex; align-items: center; gap: 6px; }
   .res { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
   .list { flex: 999 1 560px; min-width: 0; padding: 0; overflow: hidden; }
-  .det { flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 12px; position: sticky; top: 12px; }
+  .det { flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 12px; position: sticky; top: 73px; }
   .det header { margin: 0; }
   .hd, .ln { display: grid; grid-template-columns: 7.5rem 9rem 4.2rem minmax(0, 1fr); gap: 12px; align-items: start; }
   .hd { padding: 12px 16px; border-bottom: 1px solid var(--line); font-size: 0.75rem; font-weight: 600; color: var(--th-fg); }

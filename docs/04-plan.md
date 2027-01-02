@@ -1649,3 +1649,15 @@ Notifications were messages only: nothing said what is still open, who is handli
 - The kinds `endpoint_down` and `cert_expiring` come from the endpoint checks of stage 69 (`Notifier.check_endpoints`).
 
 Tests: `tests/test_incidents.py`, `tests/test_incidents.mjs`, `tools/smoke_browser.cjs`. Details: [`15-incidents.md`](15-incidents.md).
+
+## Stage 71 — New menu, header and search
+
+The menu listed every service and every setting, and the header held seven controls. Only the shell changes; page contents stay.
+
+- **Menu** in four named groups with Services and Configuration at the bottom (`web/src/menu.js`, one list for menu and breadcrumb).
+- **Header**: breadcrumb, source, day, Search, Sync, user menu; language, theme, time zone and ingest state moved into the user menu.
+- **Index pages** `/services` and `/configuration`; the old `/admin/configuration` and `/admin/notifications` open their dialog over the latter.
+- **Style "Sheet"** for the signed-in app, with Geist fonts bundled (`web/src/theme.css`, both themes checked by `tools/check_contrast.mjs`).
+- **Search**: the new search panel is the second part of this stage.
+
+Tests: `tests/test_menu.mjs`, `tests/test_state.mjs`, `tools/smoke_browser.cjs`.

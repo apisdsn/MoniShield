@@ -13,7 +13,8 @@ Disallow: /availability
 Disallow: /pods
 Disallow: /business
 Disallow: /tracing
-Disallow: /services/
+Disallow: /services
+Disallow: /configuration
 Disallow: /ips/
 Disallow: /admin/
 Disallow: /password

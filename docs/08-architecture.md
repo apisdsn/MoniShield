@@ -32,6 +32,8 @@ In the browser (stage 66):
 - **A slow device gets less animation, not a blocked page.** `lib/frames.js` (pure parts in `tests/test_frames.mjs`) measures frame
   times and lowers an animation's rate (30, 15, static; the rotation stops); pressing play or start wins over it. The rotation also
   holds while the user scrolls, zooms or types and while something lies over the page.
+- **The menu is one list.** `web/src/menu.js` holds the menu groups, the Configuration page and the breadcrumb (pure,
+  `tests/test_menu.mjs`); the sidebar, the header and `pages/Configuration.svelte` read it.
 - **Pages are loaded when first needed.** `web/src/pages.js` lists them, `lib/Lazy.svelte` shows the skeleton until the file is there
   and reloads once when it is gone after a release. A new page goes into that list, not into an `import` of `App.svelte`. A library
   that adds its own stylesheet is imported at module level (`<script module>`), or its listeners keep a component in memory.

@@ -49,7 +49,7 @@ class SpaFiles(CachedFiles):
     first segment is an app page (web/src/state.js) gets index.html and the app reads the path; anything else that is
     not a file stays 404."""
     PAGES = {'overview', 'command-center', 'trends', 'security', 'root-causes', 'availability', 'pods', 'business', 'tracing', 'raw-logs', 'servers', 'endpoints', 'incidents',
-             'services', 'ips', 'collectors', 'admin', 'password', 'email', 'login'}
+             'services', 'ips', 'configuration', 'collectors', 'admin', 'password', 'email', 'login'}
 
     def cache(self, path):
         first = path.replace(os.sep, '/').split('/', 1)[0]

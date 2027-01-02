@@ -92,11 +92,12 @@
 </button>
 
 <style>
-  .sync { position: relative; }
+  .sync { position: relative; border: 0; background: transparent; }
+  .sync:hover:not(:disabled) { background: var(--nav-hover); }
   .badge {
     position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
     display: grid; place-items: center; font-size: 0.75rem; font-weight: 700; line-height: 1;
-    background: var(--accent); color: var(--brand-fg); box-shadow: 0 0 0 2px var(--card);
+    background: var(--accent); color: var(--brand-fg); box-shadow: 0 0 0 2px var(--sheet);
   }
   .spin :global(svg) { animation: spin 1s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }

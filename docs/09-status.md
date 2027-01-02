@@ -1,6 +1,6 @@
 # 09 — Project status and next steps
 
-Snapshot of **2026-10-08**, written so that the work can continue on another machine (for example with Claude Code
+Snapshot of **2027-01-02**, written so that the work can continue on another machine (for example with Claude Code
 on a local computer). Update this file whenever an item below changes. The stage-by-stage history is in
 [`04-plan.md`](04-plan.md); how the code is arranged is in [`08-architecture.md`](08-architecture.md).
 
@@ -20,6 +20,8 @@ on a local computer). Update this file whenever an item below changes. The stage
 ## What the owner asked for, and where it is
 
 In order of the requests. "Plan" = section of [`04-plan.md`](04-plan.md).
+
+**Redesign (stage 71, in progress)**: the owner chose the style "Sheet" and the order menu/header/search, Overview and Availability, Security, Configuration, the other pages. Done: menu, header, user menu, the index pages `/services` and `/configuration` ([`04-plan.md`](04-plan.md), stage 71). The pages themselves keep their contents until their own step.
 
 **Incidents (stage 70, done, 2027-01-02)**: every switched-on alert is kept on the page **Incidents** with states, timeline and notes ([`15-incidents.md`](15-incidents.md)). Endpoints that do not answer and certificates that expire (stage 69) are recorded there too.
 
@@ -72,12 +74,13 @@ In order of the requests. "Plan" = section of [`04-plan.md`](04-plan.md).
 | 45 | Code still had Indonesian (test data, comments) | Translated; `tests/test_language.py` guards it | CHANGELOG *Maintenance* |
 | 46 | Search texts and IPs visible in request URLs (network panel, server and CDN logs) | Those reads are POSTed with an encrypted body; IP and search text in page addresses after `#` | [`10-user-guide.md`](10-user-guide.md) *Encrypted API traffic* |
 | 47 | Home page and README up to date: four preview tabs including Servers, six feature cards, *Connect a Server in Two Commands*, updated How It Works and Privacy and Security, link preview with servers | `/`; `web/src/pages/Landing.svelte`, `web/src/lib/AppPreview.svelte`, `README.md` | plan stage 60 |
-| 48 | Command Center: 2D/3D map with country flags and the flow of a request, like the approved mockup | 2D | 3D switch, flag labels and country list, Path of a Request, layer / country filter, source IPs and latest findings | [`10-user-guide.md`](10-user-guide.md) *The Command Center map*; plan stage 64 (branch `feat/map-flow`, not yet merged) |
-| 49 | A calendar for the log date in the header (the system list grew down the whole screen on macOS), like the approved mockup | Calendar of the days with logs, month view, Latest Logs; the same calendar in the upload card | [`10-user-guide.md`](10-user-guide.md) *Choosing a date*; plan stage 65 (branch `feat/log-calendar`, not yet merged) |
+| 48 | Command Center: 2D/3D map with country flags and the flow of a request, like the approved mockup | 2D | 3D switch, flag labels and country list, Path of a Request, layer / country filter, source IPs and latest findings | [`10-user-guide.md`](10-user-guide.md) *The Command Center map*; plan stage 64 |
+| 49 | A calendar for the log date in the header (the system list grew down the whole screen on macOS), like the approved mockup | Calendar of the days with logs, month view, Latest Logs; the same calendar in the upload card | [`10-user-guide.md`](10-user-guide.md) *Choosing a date*; plan stage 65 |
 | 50 | A faster REST API (would a rewrite in Rust or Go help?) | The time is in the database queries, so improved in place: no look-ups for a missing pandas, page answers kept until data or settings change, encrypted answers compressed | [`08-architecture.md`](08-architecture.md); plan stage 67 |
 | 51 | The Security page is slow to draw because of its tables; make them light and uniform, like the approved mockup | One row height, one value per cell, the rest in a details dialog; 50 rows first (5 on phones): 78,000 elements to about 7,000 | [`10-user-guide.md`](10-user-guide.md) *The Security tables*; plan stage 68 |
 | 52 | Endpoints & SSL: know when an address stops answering or a certificate is about to expire, like the approved mockup | Page **Endpoints**: checks from MoniShield and from collectors, 30 days, outages, certificates, notifications | [`14-endpoints.md`](14-endpoints.md) |
 | 53 | Incidents: what is still open, who is handling it and what was done, like the approved mockup | Page **Incidents**: states, timeline, notes, what helped last time, count in the sidebar | [`15-incidents.md`](15-incidents.md) |
+| 54 | A calmer, more modern look and a shorter menu, like the approved mockups (style "Sheet") | In steps; the menu, the header and two index pages first | [`10-user-guide.md`](10-user-guide.md) *Menu and header*; plan stage 71 |
 
 Questions answered along the way, recorded so they are not asked again:
 
@@ -90,7 +93,7 @@ Questions answered along the way, recorded so they are not asked again:
   Type Broker, JSON parsing off). It needs permission on `clusterloggings`: Cluster Owner, or Project Owner of the
   `System` project. A project-level logging config only sees the namespaces of that project.
 
-- **UI, 2026-11-04 (stage 55)**: language menu and dark-theme switch live in the header; wide screens are filled and
+- **UI, 2026-11-04 (stage 55)**: language and theme are choices of the user menu since stage 71 (two buttons on the home and sign-in pages); wide screens are filled and
   scaled above 2200 px (`web/src/scale.js`, CSS zoom on `<html>`, so any new canvas or map code that reads pointer
   positions must be tested at 3840 px); the anti-slop rules (44 px touch targets, no looping animation, 12 px control
   radius, no text under 12 px) apply to new UI.

@@ -8,7 +8,7 @@ const { chromium } = require('playwright');
 const BASE = process.argv[2] || 'http://127.0.0.1:8777';
 const SHOTS = process.argv[3] || '';
 const PW0 = 'smoke-test-first-password', PW1 = 'Smoke-Test-Second-Password-2026!';
-const PAGES = ['overview', 'command-center', 'incidents', 'trends', 'security', 'root-causes', 'availability', 'pods', 'business', 'tracing', 'raw-logs',
+const PAGES = ['services', 'configuration', 'overview', 'command-center', 'incidents', 'trends', 'security', 'root-causes', 'availability', 'pods', 'business', 'tracing', 'raw-logs',
   'services/event-api', 'servers', 'endpoints', 'collectors', 'admin/log-formats', 'admin/analysis', 'admin/users', 'admin/ingest', 'admin/configuration', 'admin/notifications'];
 const RUNS = [{ lang: 'id', source: '' }, { lang: 'id', source: 'kafka' }, { lang: 'id', source: 'collector' }, { lang: 'en', source: '' }];
 
@@ -124,7 +124,7 @@ const RUNS = [{ lang: 'id', source: '' }, { lang: 'id', source: 'kafka' }, { lan
   if (robots.status() !== 200 || !/Disallow: \/api\//.test(await robots.text())) throw new Error(`robots.txt: ${robots.status()}`);
   console.log('ok   robots.txt');
 
-  // sign-in page and home page: the same language menu and theme button as the dashboard header (44 x 44, line icons, no emoji),
+  // sign-in page and home page: a language menu and a theme button (44 x 44, line icons, no emoji),
   // the menu stays on the screen on a phone, Esc closes it and the focus returns to its button
   for (const [path, width] of [['/login', 1280], ['/login', 320], ['/', 390]]) {
     const lp = await (await browser.newContext({ viewport: { width, height: 800 } })).newPage();
@@ -146,7 +146,7 @@ const RUNS = [{ lang: 'id', source: '' }, { lang: 'id', source: 'kafka' }, { lan
     if ((await lp.evaluate(() => document.documentElement.dataset.theme)) === was) throw new Error(`${path}: the theme button did not switch the theme`);
     await lp.context().close();
   }
-  console.log('ok   sign-in and home page: language menu and theme button like the dashboard header');
+  console.log('ok   sign-in and home page: language menu and theme button');
 
   // link preview tags of the home page, per language (?lang=, else Accept-Language), and their images
   const req = (await browser.newContext()).request;
@@ -196,30 +196,54 @@ const RUNS = [{ lang: 'id', source: '' }, { lang: 'id', source: 'kafka' }, { lan
   await page.evaluate(() => { document.documentElement.dataset.theme = localStorage.getItem('theme') === 'light' ? 'light' : 'dark'; });
   console.log('ok   select lists readable in the dark and light themes');
 
-  // header language menu: opens, Esc closes and returns focus to the button, choosing a row switches the language and closes the menu
+  // user menu (language and theme live here): opens, Esc closes and returns the focus, arrows move from row to row, left/right
+  // choose inside a group, a choice switches the language or the theme and keeps the panel open, a click outside closes
   await page.goto(BASE + '/overview');
   await page.waitForSelector('main#main[aria-busy="false"]');
-  const langBtn = page.locator('button[aria-controls="lang-menu"]');
-  await langBtn.click();
-  if ((await langBtn.getAttribute('aria-expanded')) !== 'true') throw new Error('language menu did not open');
+  if (await page.locator('header.top .lbtn, header.top button[aria-pressed]').count()) throw new Error('a language or theme button is left in the header');
+  const who = page.locator('button[aria-controls="user-menu"]'), um = page.locator('#user-menu');
+  const size = await who.boundingBox();
+  if (Math.round(size.width) !== 44 || Math.round(size.height) !== 44 || !(await who.getAttribute('aria-label'))) throw new Error(`user menu button is ${size.width} x ${size.height} or has no name`);
+  await who.click();
+  if ((await who.getAttribute('aria-expanded')) !== 'true') throw new Error('the user menu did not open');
   await page.keyboard.press('Escape');
-  if (await page.locator('#lang-menu').count()) throw new Error('Esc did not close the language menu');
-  if (!(await langBtn.evaluate((b) => document.activeElement === b))) throw new Error('focus did not return to the language button');
+  if (await um.count()) throw new Error('Esc did not close the user menu');
+  if (!(await who.evaluate((b) => document.activeElement === b))) throw new Error('focus did not return to the user menu button');
+  for (const key of ['Enter', ' ', 'ArrowDown', 'ArrowUp']) {
+    await who.press(key);
+    await um.waitFor();
+    if (!(await um.evaluate((m) => m.contains(document.activeElement)))) throw new Error(`user menu opened with "${key}": the focus is not inside`);
+    await page.keyboard.press('Escape');
+    await um.waitFor({ state: 'detached' });
+  }
+  await who.click();
+  const small = await um.locator('button, a').evaluateAll((es) => es.map((e) => e.getBoundingClientRect()).filter((r) => r.height < 43.5 || r.width < 43.5).length);
+  if (small) throw new Error(`user menu: ${small} targets under 44 px`);
+  const gone = await um.locator('a[href^="/admin/"]').count();
+  if (gone) throw new Error('the settings pages are still in the user menu');
   const want = (await page.evaluate(() => document.documentElement.lang)) === 'en' ? 'id' : 'en';
-  await langBtn.click();
-  await page.locator(`#lang-menu [role=menuitemradio]:has(.code:text-is("${want.toUpperCase()}"))`).click();
-  if (await page.evaluate(() => document.documentElement.lang) !== want) throw new Error('the language menu did not switch the language');
-  if (await page.locator('#lang-menu').count()) throw new Error('the language menu stayed open after a choice');
-  console.log('ok   header language menu (open, Esc, choose)');
+  await um.locator(`[role=radio][data-v="${want}"]`).click();
+  if (await page.evaluate(() => document.documentElement.lang) !== want) throw new Error('the language choice did not switch the language');
+  if (!(await um.count())) throw new Error('the user menu closed after a language choice');
+  await page.keyboard.press('ArrowLeft');
+  if (await page.evaluate(() => document.documentElement.lang) === want) throw new Error('the arrow keys do not choose the language');
+  await page.keyboard.press('ArrowDown');
+  if (!(await page.evaluate(() => ['light', 'dark'].includes(document.activeElement?.dataset.v)))) throw new Error('the down arrow does not move to the theme row');
+  await page.mouse.click(600, 500);
+  if (await um.count()) throw new Error('a click outside did not close the user menu');
+  await page.evaluate((l) => localStorage.setItem('lang', l), want);
+  console.log('ok   user menu (open with Enter, Space and arrows, Esc, language and theme choices, outside click, 44 px)');
 
-  // header controls are one family (same height, border colour and radius), and a dialog closed with the mouse gives the focus back
+  // header controls are one family (44 px, no border, one radius), and a dialog closed with the mouse gives the focus back
   // to its button without a ring (with the keyboard it keeps one)
-  const family = await page.evaluate(() => ['.where .seg', '.fp', 'button[aria-keyshortcuts]', '.lbtn', 'header.top button[aria-pressed]', '.who'].map((s) => {
+  await page.goto(BASE + '/overview');
+  await page.waitForSelector('main#main[aria-busy="false"]');
+  const family = await page.evaluate(() => ['select.src', '.fp .date', 'button[aria-keyshortcuts]', 'header.top .sync', '.who'].map((s) => {
     const e = document.querySelector(s), c = e && getComputedStyle(e), r = e && e.getBoundingClientRect();
-    return e && `${s}: ${Math.round(r.height)}px ${c.borderTopWidth} ${c.borderTopColor} ${c.borderTopLeftRadius}`;
+    return e && `${s}: ${Math.round(r.height)}px ${c.borderTopWidth === '0px' || c.borderTopColor === 'rgba(0, 0, 0, 0)' ? 'no border' : c.borderTopWidth} ${c.borderTopLeftRadius}`;
   }));
   const kinds = new Set(family.filter(Boolean).map((x) => x.replace(/^[^:]*: /, '')));
-  if (kinds.size !== 1) throw new Error(`header controls differ: ${family.join(' | ')}`);
+  if (kinds.size !== 1 || family.filter(Boolean).length < 4 || ![...kinds][0].startsWith('44px no border')) throw new Error(`header controls differ: ${family.join(' | ')}`);
   const searchBtn = page.locator('button[aria-keyshortcuts]');
   await searchBtn.click();
   await page.keyboard.type('ab');
@@ -233,22 +257,118 @@ const RUNS = [{ lang: 'id', source: '' }, { lang: 'id', source: 'kafka' }, { lan
   if (!st.on || !st.ring) throw new Error(`search button after closing the dialog with Esc: focused ${st.on}, ring ${st.ring}`);
   console.log('ok   header controls look alike; focus ring only after the keyboard');
 
-  // dark theme button (an icon button with aria-pressed): toggles data-theme, shows a moon or a sun, and both themes render the Overview
-  // without script errors
-  const sw = page.locator('header.top button[aria-pressed]');
-  const box = await sw.boundingBox();
-  if (Math.round(box.width) !== 44 || Math.round(box.height) !== 44) throw new Error(`theme button is ${box.width} x ${box.height}, not 44 x 44`);
+  // both themes, chosen in the user menu, render the Overview without script errors; the look belongs to the signed-in app only
   const errsBefore = problems.length;
   for (let i = 0; i < 2; i++) {
-    const was = await page.evaluate(() => document.documentElement.dataset.theme);
-    await sw.click();
-    const now = await page.evaluate(() => document.documentElement.dataset.theme);
-    if (now === was || (await sw.getAttribute('aria-pressed')) !== String(now === 'dark')) throw new Error(`theme button: ${was} -> ${now}`);
+    const was = await page.evaluate(() => document.documentElement.dataset.theme), next = was === 'dark' ? 'light' : 'dark';
+    await who.click();
+    await um.locator(`[role=radio][data-v="${next}"]`).click();
+    if ((await page.evaluate(() => document.documentElement.dataset.theme)) !== next || (await um.locator(`[data-v="${next}"]`).getAttribute('aria-checked')) !== 'true') throw new Error(`theme choice: ${was} -> ${next}`);
+    await page.keyboard.press('Escape');
     await page.waitForTimeout(400);
     await page.locator('main#main[aria-busy="false"]').waitFor();
   }
   if (problems.length !== errsBefore) throw new Error(`errors while switching themes: ${problems.slice(errsBefore).join('; ')}`);
-  console.log('ok   dark theme button (both themes render the Overview)');
+  if ((await page.evaluate(() => document.documentElement.dataset.look)) !== 'sheet' || !(await page.evaluate(() => getComputedStyle(document.body).fontFamily.includes('Geist')))) throw new Error('the signed-in app does not have the sheet look');
+  console.log('ok   theme choice (both themes render the Overview)');
+
+  // the shell: menu groups, every menu link opens and is marked, breadcrumb, collapsed rail, drawer, Services and Configuration;
+  // no sideways scroll, a one-line header of 44 px controls at every width, in both languages and both themes
+  {
+    const marked = () => page.locator('#side a[aria-current="page"]').getAttribute('href').then((h) => h.split('?')[0]);
+    const open = async (path) => { await page.goto(BASE + path); await page.waitForSelector('main#main[aria-busy="false"]'); };
+    await open('/overview');
+    if ((await page.locator('#side h2').count()) !== 4 || (await page.locator('#side nav a').count()) !== 15) throw new Error('menu: not four groups and fifteen entries');
+    const links = await page.$$eval('#side nav a', (as) => as.map((a) => a.getAttribute('href')));
+    for (const href of links) {
+      await page.locator(`#side a[href="${href}"]`).click();
+      await page.waitForSelector('main#main[aria-busy="false"]');
+      if (new URL(page.url()).pathname !== href.split('?')[0] || (await marked()) !== href.split('?')[0]) throw new Error(`menu link ${href}: at ${page.url()}, marked ${await marked()}`);
+      if (await page.locator('main [role=alert].box').count()) throw new Error(`error card at ${href}`);
+    }
+    await open('/services');
+    await page.locator('main .tbl a:text-is("event-api")').click();
+    await page.waitForSelector('main#main[aria-busy="false"]');
+    if (new URL(page.url()).pathname !== '/services/event-api' || (await marked()) !== '/services' || (await page.locator('.crumb .up').getAttribute('href')).split('?')[0] !== '/services'
+      || (await page.locator('.crumb .here').innerText()) !== 'event-api') throw new Error('one service: address, marked entry or breadcrumb');
+    await open('/services/no-such-service');
+    await page.waitForFunction(() => location.pathname === '/services');
+    await open('/configuration');
+    if ((await page.locator('main .cfg section').count()) !== 5 || (await page.locator('main .cfg a').count()) !== 5 || (await page.locator('main .cfg button').count()) !== 9) throw new Error('Configuration: not five groups, five pages and nine dialogs');
+    if (await page.locator('#folder-select, header.top select').count()) throw new Error('Configuration: date picker or source shown');
+    const item = page.locator('main .cfg button:has-text("GeoIP")');
+    await item.click();
+    await page.waitForSelector('dialog[open] #cf-mmid');
+    await page.keyboard.press('Escape');
+    await page.locator('dialog[open]').waitFor({ state: 'hidden' });
+    if (!(await item.evaluate((b) => document.activeElement === b))) throw new Error('Configuration: the focus did not return to the item');
+    await page.locator('main .cfg a:has-text("Log Formats"), main .cfg a[href^="/admin/log-formats"]').first().click();
+    await page.waitForSelector('main#main[aria-busy="false"]');
+    if ((await marked()) !== '/configuration' || (await page.locator('.crumb .up').getAttribute('href')).split('?')[0] !== '/configuration') throw new Error('a settings page does not mark Configuration');
+    await open('/admin/notifications');
+    await page.waitForSelector('dialog[open]');
+    if (new URL(page.url()).pathname !== '/configuration') throw new Error(`/admin/notifications opens over ${page.url()}`);
+    await page.keyboard.press('Escape');
+
+    // collapsed rail: icons only, tooltips, remembered
+    await open('/overview');
+    await page.locator('#side .tog').click();
+    await page.waitForTimeout(400);
+    await page.reload();
+    await page.waitForSelector('main#main[aria-busy="false"]');
+    const rail = await page.evaluate(() => ({ w: document.querySelector('#side').getBoundingClientRect().width, untitled: [...document.querySelectorAll('#side nav a')].filter((a) => !a.title).length,
+      labels: [...document.querySelectorAll('#side .lbl')].filter((e) => e.getClientRects().length).length, folds: localStorage.getItem('nav-groups') }));
+    if (rail.w !== 64 || rail.untitled || rail.labels || rail.folds) throw new Error(`collapsed rail: ${JSON.stringify(rail)}`);
+    await page.locator('#side .tog').click();
+    await page.waitForTimeout(400);
+    if ((await page.evaluate(() => document.querySelector('#side').getBoundingClientRect().width)) !== 232) throw new Error('the menu did not open again');
+
+    // phone drawer: focus goes in, the rest is inert, Esc and the close button bring the focus back
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open('/overview');
+    const burger = page.locator('header.top .burger');
+    for (const how of ['esc', 'button']) {
+      await burger.click();
+      await page.waitForFunction(() => document.querySelector('#side').contains(document.activeElement));
+      if ((await page.locator('.wrap').getAttribute('inert')) === null) throw new Error('drawer: the content is not inert');
+      const low = await page.locator('#side a, #side button').evaluateAll((es) => es.map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.height < 43.5).length);
+      if (low) throw new Error(`drawer: ${low} targets under 44 px`);
+      if (how === 'esc') await page.keyboard.press('Escape'); else await page.locator('#side .shut').click();
+      await page.waitForFunction(() => document.activeElement?.classList.contains('burger'));
+    }
+
+    const paths = ['/overview', '/tracing?source=collector', '/services', '/services/event-api', '/configuration', '/admin/users'];
+    for (const [lang, theme] of [['en', 'dark'], ['id', 'light']]) {
+      await page.evaluate(([l, t]) => { localStorage.setItem('lang', l); localStorage.setItem('theme', t); }, [lang, theme]);
+      for (const width of [1440, 1280, 1024, 901, 768, 390, 320]) {
+        await page.setViewportSize({ width, height: 900 });
+        for (const path of paths) {
+          await open(path);
+          await page.waitForTimeout(250);
+          const m = await page.evaluate((desktop) => {
+            const vis = (e) => e.getClientRects().length && e.getBoundingClientRect().width > 0;
+            const out = [], over = document.documentElement.scrollWidth - document.documentElement.clientWidth;
+            if (over > 0) out.push(`sideways scroll by ${over}px`);
+            const head = document.querySelector('header.top').getBoundingClientRect();
+            if (desktop && Math.round(head.height) !== 61) out.push(`the header is ${Math.round(head.height)}px high (it wraps)`);
+            for (const e of document.querySelectorAll('header.top button, header.top select, header.top a')) {
+              if (!vis(e)) continue;
+              const r = e.getBoundingClientRect();
+              if (r.height < 43.5 || (e.tagName !== 'A' && r.width < 43.5)) out.push(`target ${e.className} ${Math.round(r.width)}x${Math.round(r.height)}`);
+              if (r.left < head.left - 0.5 || r.right > head.right + 0.5) out.push(`${e.className} leaves the header`);
+            }
+            if (!vis(document.querySelector('.crumb .here'))) out.push('no page name in the header');
+            if (desktop !== !vis(document.querySelector('header.top .burger'))) out.push('menu button wrong for this width');
+            return out;
+          }, width > 900);
+          if (m.length) throw new Error(`shell ${lang} ${theme} ${width}px ${path}: ${[...new Set(m)].slice(0, 6).join(' | ')}`);
+        }
+      }
+    }
+    await page.evaluate(() => { localStorage.setItem('lang', 'id'); localStorage.setItem('theme', 'dark'); });
+    await page.setViewportSize({ width: 1280, height: 900 });
+    console.log('ok   shell: menu links, breadcrumb, Services, Configuration and its old addresses, collapsed rail, drawer, no sideways scroll and a one-line header from 320 to 1440 px (both languages, both themes)');
+  }
 
   // wide and narrow screens: at 3840 x 2160 the Overview fills the width (scaled up, no empty right side, no sideways scroll);
   // at 390 px nothing scrolls sideways
@@ -784,7 +904,7 @@ const RUNS = [{ lang: 'id', source: '' }, { lang: 'id', source: 'kafka' }, { lan
   const ANALYSIS = [
     { path: '/availability', has: ['.strip:has-text("monishield-https-1")', '.kpis.four .kpi >> nth=3', '.sb li >> nth=3', 'table, [role=table]'] },
     { path: '/root-causes', has: ['.strip:has-text("monishield-app-1")', '.kpis.four .kpi >> nth=3', 'text=Most Frequent Error Messages', 'text=Upstream Errors >> nth=1'] },
-    { path: '/pods', has: ['header.top h1:has-text("Containers")', '.kpis.four .kpi >> nth=3', 'text=Containers on docker-host-01', 'nav a:has-text("Containers")'] },
+    { path: '/pods', has: ['.ttl h1:has-text("Containers")', '.kpis.four .kpi >> nth=3', 'text=Containers on docker-host-01', 'nav a:has-text("Containers")'] },
     { path: '/tracing', has: ['.strip:has-text("not found in both logs")', '.setup .tile >> nth=2', '.preview', 'text=request_header X-Request-ID'] },
     { path: '/business', has: ['.strip:has-text("No business metrics")', '.empty a:text-is("Set Up Business Metrics")', 'text=Suggested from This Folder'] },
     { path: '/admin/analysis', has: ['.as .bar', '.roles .row >> nth=3', 'text=Business Metrics'] },
@@ -841,7 +961,7 @@ const RUNS = [{ lang: 'id', source: '' }, { lang: 'id', source: 'kafka' }, { lan
   if (rf.length) throw new Error(`Business with a metric: ${rf.join(' | ')}`);
   console.log('ok   Analysis pages (Collector): states, no sideways scroll, one card height per row, no glyph icons, 44 px targets, add a metric from a suggestion, test, save, Business card');
 
-  // The header keeps the title and the controls on one row at 1440 px; the numbers of one row of KPI cards share a top at 1440 and 1280 px
+  // The header keeps its controls on one row above the page title; the numbers of one row of KPI cards share a top at 1440 and 1280 px
   for (const width of [1440, 1280]) {
     await page.setViewportSize({ width, height: 1000 });
     for (const path of ['/overview', '/command-center', '/security', '/servers']) {
@@ -849,10 +969,12 @@ const RUNS = [{ lang: 'id', source: '' }, { lang: 'id', source: 'kafka' }, { lan
       await page.waitForSelector('main#main[aria-busy="false"]');
       await page.waitForTimeout(800);
       const r = await page.evaluate((wide) => {
-        const out = [], t = document.querySelector('header.top h1').getBoundingClientRect(), c = document.querySelector('header.top .tools').getBoundingClientRect();
-        document.querySelector('header.top h1').focus();   // focused by code on a page change: no ring (it is not a control)
-        if (getComputedStyle(document.querySelector('header.top h1')).outlineStyle !== 'none') out.push('the page title shows a focus ring');
-        if (wide && (c.top > t.bottom || c.bottom < t.top)) out.push(`header controls (${Math.round(c.top)}-${Math.round(c.bottom)}) are not on the title's row (${Math.round(t.top)}-${Math.round(t.bottom)})`);
+        const out = [], t = document.querySelector('.ttl h1').getBoundingClientRect(), h = document.querySelector('header.top').getBoundingClientRect();
+        document.querySelector('.ttl h1').focus();   // focused by code on a page change: no ring (it is not a control)
+        if (getComputedStyle(document.querySelector('.ttl h1')).outlineStyle !== 'none') out.push('the page title shows a focus ring');
+        const line = ['.crumb', 'header.top .tools', '.where'].map((s) => document.querySelector(s)?.getBoundingClientRect()).filter(Boolean).map((r) => Math.round(r.top + r.height / 2));
+        if (Math.max(...line) - Math.min(...line) > 1) out.push(`header controls are not on one row: centres ${line}`);
+        if (t.top < h.bottom) out.push('the page title is not below the header');
         for (const box of document.querySelectorAll('.kpis')) {
           const cards = [...box.querySelectorAll(':scope > .kpi')].filter((k) => k.getBoundingClientRect().height > 0);
           const rows = new Map();
@@ -868,7 +990,7 @@ const RUNS = [{ lang: 'id', source: '' }, { lang: 'id', source: 'kafka' }, { lan
     }
   }
   await page.setViewportSize({ width: 1440, height: 900 });
-  console.log('ok   header controls on the title row (1440 px) and KPI numbers on one line (1440 and 1280 px)');
+  console.log('ok   header controls on one row above the title and KPI numbers on one line (1440 and 1280 px)');
 
   // nothing site-specific stands in a URL: no host, cid, service or namespace parameter and no host name, on any request so far
   await page.goto(BASE + '/servers');
@@ -1031,7 +1153,7 @@ const RUNS = [{ lang: 'id', source: '' }, { lang: 'id', source: 'kafka' }, { lan
         if (picked !== null && picked !== (run.source || 's3')) problems.push(`source switch shows the wrong source: ${picked}`);
         // folder-wide volume band: on folder pages, never on a service page (its own numbers would contradict it)
         const band = await page.locator('section.vb').count();
-        if (p.startsWith('services/') && band && new URL(page.url()).pathname.startsWith('/services/')) problems.push('volume band shown on a service page');   // (the collector source has no such service: its page opens the Overview)
+        if (p.startsWith('services/') && band && new URL(page.url()).pathname.startsWith('/services/')) problems.push('volume band shown on a service page');   // (the collector source has no such service: its page opens the list of services)
       } catch (e) { problems.push(`did not load: ${e.message.split('\n')[0]}`); }
       checked++;
       const tag = `${run.lang} ${url}`;

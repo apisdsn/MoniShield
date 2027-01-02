@@ -263,11 +263,12 @@
   @media print {
     @page { size: A4 landscape; margin: 8mm; }
     :global(html), :global(body) { background: #fff !important; }
-    :global(.side), :global(.backdrop), :global(.skip), :global(header.top .tools), :global(.band), :global(.toast) { display: none !important; }
-    :global(.wrap) { margin: 0 !important; padding: 0 !important; }
+    :global(.side), :global(.backdrop), :global(.skip), :global(header.top), :global(.band), :global(.toast) { display: none !important; }
+    :global(.wrap) { margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; }
+    :global(.wrap .ttl) { padding: 0 0 6px !important; margin: 0 !important; }
+    :global(.wrap .body) { padding: 0 !important; }
     :global(html), :global(body), :global(#app), :global(.wrap), :global(main) { min-height: 0 !important; height: auto !important; }
     .content :global(.wide-slot:has(.dt)) { display: none !important; }   /* flow table below the map */
-    :global(header.top) { position: static !important; box-shadow: none !important; margin: 0 0 4px !important; padding: 6px 10px !important; }
     .content { zoom: 0.7; }
     .content :global(.fm) { display: none !important; }   /* the interactive map is replaced by its image (.snap) */
     .content :global(.below) { gap: 8px !important; }

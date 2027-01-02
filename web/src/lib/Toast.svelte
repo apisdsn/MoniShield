@@ -18,6 +18,6 @@
   .toasts { position: fixed; right: 16px; bottom: 16px; z-index: 60; display: grid; gap: 8px; pointer-events: none; }
   .t {
     background: var(--tooltip-bg); color: #e2ecf3; border: 1px solid var(--tooltip-line); border-radius: 12px;
-    padding: 10px 14px; font-size: 0.8125rem; box-shadow: var(--glow); max-width: min(360px, calc(100vw - 32px));
+    padding: 10px 14px; font-size: 0.8125rem; box-shadow: var(--pop-shadow); max-width: min(360px, calc(100vw - 32px));
   }
 </style>
