@@ -15,7 +15,7 @@ Two roles: 'admin' and 'user'. Per-module restrictions are deferred (TRD §8.3).
 import contextlib, datetime, hmac, json, re, secrets, threading, time
 
 import jwt
-from sqlalchemy import JSON, BigInteger, Boolean, DateTime, ForeignKey, Integer, LargeBinary, String, Text, create_engine, delete, func, inspect, select, text, update
+from sqlalchemy import JSON, BigInteger, Boolean, DateTime, Float, ForeignKey, Integer, LargeBinary, String, Text, create_engine, delete, func, inspect, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
@@ -215,6 +215,74 @@ class IncidentEvent(Base):
     who: Mapped[str | None] = mapped_column(String(40))
     action: Mapped[str] = mapped_column(String(16), nullable=False)
     detail: Mapped[dict] = mapped_column(JSON, nullable=False)
+
+
+class AiProvider(Base):
+    """A provider an admin connected (docs/16-ai.md; rows are written by infrastructure/ai_store.py, rules in domain/ai*.py)."""
+    __tablename__ = 'ai_provider'
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    catalog: Mapped[str] = mapped_column(String(24), nullable=False)
+    name: Mapped[str] = mapped_column(String(60), nullable=False)
+    base_url: Mapped[str] = mapped_column(String(300), nullable=False)
+    location: Mapped[str] = mapped_column(String(8), nullable=False)
+    params: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)   # the values put into the catalog's base URL
+    headers_enc: Mapped[str | None] = mapped_column(Text)   # custom headers, encrypted like a key
+    models: Mapped[list | None] = mapped_column(JSON)       # the model ids the provider listed last
+    models_at: Mapped[datetime.datetime | None] = mapped_column(DateTime)
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False)
+    updated_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False)
+
+
+class AiConnection(Base):
+    """One key or account of a provider; the lowest `position` is used first. The secret is only stored encrypted."""
+    __tablename__ = 'ai_connection'
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    provider_id: Mapped[int] = mapped_column(ForeignKey('ai_provider.id', ondelete='CASCADE'), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(60), nullable=False)
+    method: Mapped[str] = mapped_column(String(8), nullable=False)    # key | account | none
+    secret_enc: Mapped[str | None] = mapped_column(Text)
+    position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    state: Mapped[str] = mapped_column(String(12), nullable=False)    # connected | no_answer | key_refused | untested
+    checked_at: Mapped[datetime.datetime | None] = mapped_column(DateTime)
+
+
+class AiModel(Base):
+    """A model in use."""
+    __tablename__ = 'ai_model'
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    provider_id: Mapped[int] = mapped_column(ForeignKey('ai_provider.id', ondelete='CASCADE'), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(60), nullable=False)
+    model_id: Mapped[str] = mapped_column(String(200), nullable=False)
+    per_day: Mapped[int | None] = mapped_column(Integer)
+    timeout_s: Mapped[int] = mapped_column(Integer, nullable=False)
+    max_answer: Mapped[int] = mapped_column(Integer, nullable=False)
+    price_in: Mapped[float | None] = mapped_column(Float)    # USD per 1M tokens
+    price_out: Mapped[float | None] = mapped_column(Float)
+    thinking: Mapped[str] = mapped_column(String(8), nullable=False, default='auto')
+    extra: Mapped[str] = mapped_column(Text, nullable=False, default='')   # "name = value" lines
+    dialect: Mapped[dict | None] = mapped_column(JSON)       # the request form that worked
+    test: Mapped[dict | None] = mapped_column(JSON)
+    tested_at: Mapped[datetime.datetime | None] = mapped_column(DateTime)
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False)
+
+
+class AiUsage(Base):
+    """One attempt to ask a model: who, which, tokens, result. Never content."""
+    __tablename__ = 'ai_usage'
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False, index=True)
+    day: Mapped[str] = mapped_column(String(10), nullable=False, index=True)   # in the site's time zone
+    user_id: Mapped[int | None] = mapped_column(Integer)
+    username: Mapped[str | None] = mapped_column(String(40))
+    task: Mapped[str] = mapped_column(String(8), nullable=False)   # suggest | test
+    model: Mapped[str] = mapped_column(String(60), nullable=False)
+    provider: Mapped[str] = mapped_column(String(60), nullable=False)
+    ai_model_id: Mapped[int | None] = mapped_column(Integer)
+    tokens_in: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    tokens_out: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    cost: Mapped[float | None] = mapped_column(Float)
+    state: Mapped[str] = mapped_column(String(8), nullable=False)    # started | ok | failed
+    reason: Mapped[str | None] = mapped_column(String(20))
 
 
 def now(): return datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None, microsecond=0)   # all times UTC

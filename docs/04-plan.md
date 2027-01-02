@@ -1661,3 +1661,12 @@ The menu listed every service and every setting, and the header held seven contr
 - **Search**: the new search panel is the second part of this stage.
 
 Tests: `tests/test_menu.mjs`, `tests/test_state.mjs`, `tools/smoke_browser.cjs`.
+
+## Stage 72 — AI Models and Suggest with AI
+
+An admin connects AI providers (key, account or own server) and lets a model suggest a log format rule or analysis settings. The model only proposes; MoniShield tests and counts.
+
+- **Server**: provider catalog, encrypted keys, limits and budget, masking, preview before sending, test of a model, a suggested pattern in a process of its own ([`16-ai.md`](16-ai.md)). Done.
+- **Pages**: Configuration → AI Models, and *Suggest with AI* on Log Formats and Analysis Settings. Next.
+
+Tests: `tests/test_ai.py`, `tests/test_ai_masking.py` (a provider on 127.0.0.1; no request leaves the machine).

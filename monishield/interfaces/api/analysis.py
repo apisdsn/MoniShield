@@ -5,15 +5,18 @@ monishield/infrastructure/queries/analysis.py (what Auto picks, counting the rul
   PUT  /api/v1/admin/analysis           {source, settings}: validate, write analysis.toml, use it at once
   POST /api/v1/admin/analysis/test      {source, business: [...], folder?}: how many each rule counts in a folder (newest by default); nothing is saved
   POST /api/v1/admin/analysis/suggest   {source, folder?}: the successful POST endpoints of the source's access log, as rules to add
+  POST /api/v1/admin/analysis/ai/prepare {source}: Suggest with AI, the masked lists that would be sent
+  POST /api/v1/admin/analysis/ai/send    {draft, keep: [lists]}: ask the model, count its rules on the newest folder (docs/16-ai.md)
 Service names are site data, so every read is a POST (the web UI sends an encrypted body)."""
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from monishield.application import analysis_service as svc, sources
 from monishield.domain import analysis
 from monishield.domain.errors import Fail
 from monishield.infrastructure.queries import analysis as q_analysis
 from .admin import _audit
+from .ai import outgoing
 from .common import client_ip, require_admin
 
 router = APIRouter(prefix='/api/v1/admin/analysis')
@@ -89,3 +92,23 @@ def suggest(body: SuggestBody, request: Request, admin=Depends(require_admin)):
         folder = _folder(cur, body.folder)
         return dict(folder=folder, suggestions=q_analysis.suggestions(cur, folder, analysis.current(source)) if folder else [])
     return _read(request, source, run)
+
+
+class PrepareBody(BaseModel):
+    source: str = 's3'
+
+
+@router.post('/ai/prepare')
+def ai_prepare(body: PrepareBody, request: Request, admin=Depends(require_admin)):
+    return request.app.state.ai_suggest.prepare_analysis(body.source, admin, client_ip(request))
+
+
+class SendBody(BaseModel):
+    draft: str = Field(max_length=40)
+    keep: list[str] = Field(max_length=4)
+
+
+@router.post('/ai/send')
+def ai_send(body: SendBody, request: Request, admin=Depends(require_admin)):
+    outgoing(request, admin)
+    return request.app.state.ai_suggest.send_analysis(body.draft, body.keep, admin, client_ip(request))

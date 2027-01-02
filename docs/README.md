@@ -20,6 +20,7 @@ Read [`09-status.md`](09-status.md) first: it says where the project stands and 
 | [`11-log-formats.md`](11-log-formats.md) | Plan (proposal): configurable log formats per service, for sites with other logs |
 | [`14-endpoints.md`](14-endpoints.md) | Endpoints: what is checked and from where, limits, address rules, notifications, API |
 | [`15-incidents.md`](15-incidents.md) | Incidents: what opens and clears them, states, who can do what, privacy, retention, API |
+| [`16-ai.md`](16-ai.md) | AI Models and Suggest with AI: providers, what is sent, masking, keys, limits, own server |
 
 Repository rules (branches, commit messages, checks) are in `../CONTRIBUTING.md`; release
 history is in `../CHANGELOG.md`.

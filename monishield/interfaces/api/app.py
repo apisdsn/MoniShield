@@ -13,18 +13,18 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.routing import Match, Mount
 
 from monishield import __version__
-from monishield.application import account_service, alert_service, collector_feed, collector_service, endpoint_service, incident_service, metrics_feed, metrics_service, public_map_service, backup_service, import_service, ingest_service, kafka_service, password_service, retention_service, settings_service, sources
+from monishield.application import account_service, ai_service, ai_suggest_service, alert_service, collector_feed, collector_service, endpoint_service, incident_service, metrics_feed, metrics_service, public_map_service, backup_service, import_service, ingest_service, kafka_service, password_service, retention_service, settings_service, sources
 from monishield.domain import analysis, config_model, detect, log_formats, services, timezone
-from monishield.infrastructure import auth as authmod, backup, checks_store, collector_inbox, config, db, envfile, geo_lookup, http_check, importer, inbox, incident_store, kafka_client, letter, analysis_file, log_format_file, log_lines, logfolders, mailer, metrics_store, notify_channels, refdata, uploads, warehouse, wirecrypto
+from monishield.infrastructure import auth as authmod, ai_client, ai_reads, ai_store, rule_runner, backup, checks_store, collector_inbox, config, db, envfile, geo_lookup, http_check, importer, inbox, incident_store, kafka_client, letter, analysis_file, log_format_file, log_lines, logfolders, mailer, metrics_store, notify_channels, refdata, uploads, warehouse, wirecrypto
 from monishield.domain.errors import Fail
-from monishield.interfaces.api import admin, answers, collector_install, collector_logs, collectors, config_api, endpoints, docs, home_meta, incidents as incidents_api, kafka, log_formats as log_formats_api, analysis as analysis_api, meta, notify, pages, servers, session, upload, users, versioning, wire as payload
+from monishield.interfaces.api import admin, ai as ai_api, answers, collector_install, collector_logs, collectors, config_api, endpoints, docs, home_meta, incidents as incidents_api, kafka, log_formats as log_formats_api, analysis as analysis_api, meta, notify, pages, servers, session, upload, users, versioning, wire as payload
 from .common import ROLE_DEPS, FailureLimiter, RateWindow, Slots
 
 WORKERS = 1  # a constant, not configuration (TRD §7.2)
 CSP = ("default-src 'self'; img-src 'self' data: blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; "
        "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
 HEADERS = {'Content-Security-Policy': CSP, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY'}
-ROUTERS = (meta.router, meta.operational, session.router, payload.router, users.router, collectors.router, collector_install.router, collector_logs.router, admin.router, upload.router, docs.router, notify.router, config_api.router, log_formats_api.router, analysis_api.router, kafka.router, pages.router, servers.router, endpoints.router, incidents_api.router)
+ROUTERS = (meta.router, meta.operational, session.router, payload.router, users.router, collectors.router, collector_install.router, collector_logs.router, admin.router, upload.router, docs.router, notify.router, config_api.router, log_formats_api.router, analysis_api.router, kafka.router, pages.router, servers.router, endpoints.router, incidents_api.router, ai_api.router)
 
 
 
@@ -139,6 +139,13 @@ def wire(state, cfg, env_path):
     state.checker = http_check.HttpChecker()
     state.endpoints = endpoint_service.EndpointService(state)   # definitions, scheduler, what the page reads
     state.endpoint_rates = RateWindow()           # Test Now and Check Now per user
+    state.ai_store = ai_store.AiStore(state)      # providers, keys (encrypted), models, usage: tables in the account database
+    state.ai_client = ai_client.AiClient()
+    state.ai_reads = ai_reads.AiReads(state)
+    state.rule_runner = rule_runner.RuleRunner()  # a suggested pattern runs in a process of its own
+    state.ai = ai_service.AiService(state)
+    state.ai_suggest = ai_suggest_service.AiSuggest(state)
+    state.ai_rates = RateWindow()                 # requests that call a provider, per admin
     state.collector_failures = FailureLimiter()   # wrong collector keys per IP (receiver only)
     state.collector_slots = Slots()               # requests being read and stored (memory)
     state.collector_rates = RateWindow()          # requests per collector per minute

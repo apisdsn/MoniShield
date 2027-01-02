@@ -66,6 +66,11 @@ FastAPI's `app.state`. Application services receive that object as `ctx` and onl
 | `endpoints` | — (service) | `application/endpoint_service.EndpointService` |
 | `incident_store` | IncidentStore | `infrastructure/incident_store.IncidentStore` (tables in the account database) |
 | `incidents` | service | `application/incident_service.IncidentService` (records what is alerted about; never raises into its callers) |
+| `ai_store` | AiStore | `infrastructure/ai_store.AiStore` (providers, encrypted keys, models, usage: account database) |
+| `ai_client` | AiClient | `infrastructure/ai_client.AiClient` (OpenAI-compatible and Claude Messages requests) |
+| `ai_reads` | AiReads | `infrastructure/ai_reads.AiReads` (what Suggest with AI reads of a source) |
+| `rule_runner` | RuleRunner | `infrastructure/rule_runner.RuleRunner` (a suggested pattern, tried in a process of its own) |
+| `ai`, `ai_suggest` | services | `application/ai_service.AiService`, `application/ai_suggest_service.AiSuggest` (docs/16-ai.md) |
 | `maxmind` | MaxMind probe | `infrastructure/refdata.probe_maxmind` |
 | `mailer` | Mailer | `infrastructure/mailer.Mailer` (letters from `domain/letters.py`, rendered by `infrastructure/letter.py`) |
 | `ingest`, `imports`, `alerts`, `kafka`, `retention`, `resets`, `emails` | services | `application/*_service.py` (`resets` = `password_service.PasswordResets`, `emails` = `account_service.EmailChanges`) |
@@ -158,14 +163,14 @@ How the check tells a label from a sentence, so that a new key needs no extra st
 ```
 monishield/
   domain/          accounts.py alerts.py analysis.py config_model.py detect.py errors.py kafka_message.py letters.py parse.py retention.py rules.py storage.py
-                   s3_import.py settings.py uploads.py  (+ crs_rules.json, capec.json, CRS-LICENSE.txt)
+                   s3_import.py settings.py uploads.py masking.py ai.py ai_providers.py ai_suggest.py  (+ crs_rules.json, capec.json, CRS-LICENSE.txt)
   application/     ports.py analysis_service.py ingest_service.py import_service.py alert_service.py settings_service.py
-                   kafka_service.py password_service.py retention_service.py upload_service.py account_service.py
+                   kafka_service.py password_service.py retention_service.py upload_service.py account_service.py ai_service.py ai_suggest_service.py
   infrastructure/  analysis_file.py auth.py config.py db.py derive/ envfile.py importer.py inbox.py ingest.py kafka_client.py
                    logfiles.py logfolders.py notify_channels.py queries/ refdata.py schema.sql uploads.py warehouse.py
-                   wirecrypto.py letter.py mailer.py assets/logo.png
+                   wirecrypto.py letter.py mailer.py net.py ai_client.py ai_store.py ai_reads.py rule_runner.py assets/logo.png
   interfaces/      api/ (app.py common.py pages.py admin.py config_api.py kafka.py notify.py upload.py session.py
-                   users.py meta.py docs.py wire.py answers.py)   cli.py
+                   users.py meta.py docs.py wire.py answers.py ai.py)   cli.py
 ```
 
 The CLI (`interfaces/cli.py`) is a second composition root for offline maintenance (ingest, derive, forget, import

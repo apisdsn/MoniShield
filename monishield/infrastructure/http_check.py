@@ -10,55 +10,19 @@
 
 Nothing of the answer is kept, logged or returned but the status code, the time and the certificate's dates and issuer. The result
 holds a reason code, never an error text (those hold addresses)."""
-import datetime, errno, http.client, ipaddress, socket, ssl, threading, time, urllib.parse
+import datetime, http.client, ipaddress, socket, ssl, time, urllib.parse
 
 from cryptography import x509
 from cryptography.x509.oid import NameOID
 
 from monishield.domain import endpoints as rules
+from monishield.infrastructure.net import UNREACHABLE, Budget, Refused, connect, resolve
 
 TIMEOUT = 10.0
 MAX_REDIRECTS, MAX_BODY, MAX_LOCATION = 5, 256 * 1024, 2000
 USER_AGENT = 'MoniShield-Check'
 REDIRECTS = (301, 302, 303, 307, 308)
-UNREACHABLE = (errno.ENETUNREACH, errno.EHOSTUNREACH, errno.ENETDOWN, errno.EHOSTDOWN, errno.EADDRNOTAVAIL)
 _SAFE = "/%:=&?~#+!$'()*,;@[]-._"
-
-
-class Refused(Exception):
-    """A check that ends with a reason code."""
-    def __init__(self, reason): super().__init__(reason); self.reason = reason
-
-
-class Budget:
-    """The time left for one check, and the watchdog that shuts its connections down when it is used up."""
-    def __init__(self, seconds):
-        self.end, self.expired, self.sockets, self.lock = time.monotonic() + seconds, False, [], threading.Lock()
-        self.timer = threading.Timer(seconds, self._expire)
-        self.timer.daemon = True
-        self.timer.start()
-
-    def left(self):
-        s = self.end - time.monotonic()
-        if s <= 0 or self.expired: raise Refused('timeout')
-        return s
-
-    def watch(self, sock):
-        """A copy of the descriptor, because wrapping in TLS (and http.client) take the socket object away."""
-        with self.lock: self.sockets.append(sock.dup())
-
-    def _expire(self):
-        with self.lock:
-            self.expired = True
-            for s in self.sockets:
-                try: s.shutdown(socket.SHUT_RDWR)
-                except OSError: pass
-
-    def close(self):
-        self.timer.cancel()
-        with self.lock:
-            for s in self.sockets: s.close()
-            self.sockets = []
 
 
 def split(url):
@@ -117,11 +81,11 @@ class HttpChecker:
         start, public = time.monotonic(), False
         for hop in range(MAX_REDIRECTS + 1):
             scheme, host, port, netloc, target = split(url)
-            addresses = self._resolve(budget, host, port)
+            addresses = resolve(self.resolver, budget, host, port)
             if not all(rules.address_allowed(a[1][0], allow_loopback) for a in addresses): raise Refused('blocked')
             if hop == 0: public = all(rules.address_public(a[1][0]) for a in addresses)
             elif public and not all(rules.address_public(a[1][0]) for a in addresses): raise Refused('blocked')   # a site on the internet must not send us to an internal one
-            stream, address = self._connect(budget, addresses)
+            stream, address = connect(budget, addresses)
             try:
                 if scheme == 'https':
                     stream = self._tls(budget, stream, address, host, out, first=hop == 0)
@@ -147,35 +111,6 @@ class HttpChecker:
             finally: stream.close()
         raise Refused('too_many_redirects')
 
-    def _resolve(self, budget, host, port):
-        """-> [(family, sockaddr)]. The lookup runs aside, so that a slow name server cannot use more than the budget."""
-        found = []
-
-        def look():
-            try: found.append(self.resolver(host, port, type=socket.SOCK_STREAM))
-            except (OSError, UnicodeError): found.append([])
-        t = threading.Thread(target=look, name='check-dns', daemon=True)
-        t.start()
-        t.join(budget.left())
-        if not found: raise Refused('timeout')
-        if not found[0]: raise Refused('dns')
-        return [(a[0], a[4]) for a in found[0]]
-
-    def _connect(self, budget, addresses):
-        last = None
-        for i, (family, address) in enumerate(addresses):
-            left = budget.left()
-            sock = socket.socket(family, socket.SOCK_STREAM)
-            try:
-                sock.settimeout(left / (len(addresses) - i))   # an address that does not answer leaves time for the next
-                sock.connect(address)
-                budget.watch(sock)
-                return sock, (family, address)
-            except OSError as e:
-                sock.close()
-                last = e
-        raise last
-
     def _tls(self, budget, sock, address, host, out, first):
         """The verified handshake. When it fails on the first host of the address, a second one without verification, on the same
         checked address, only reads the certificate (no request is sent)."""
@@ -199,7 +134,7 @@ class HttpChecker:
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
         try:
-            sock, _ = self._connect(budget, [address])
+            sock, _ = connect(budget, [address])
             with ctx.wrap_socket(sock, server_hostname=host) as stream: return read_cert(stream.getpeercert(binary_form=True), host)
         except (OSError, ssl.SSLError, Refused): return None
 
