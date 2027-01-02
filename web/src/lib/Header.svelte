@@ -13,7 +13,7 @@
   import SyncButton from './SyncButton.svelte';
   import Icon from './Icon.svelte';
   let { me, route, folders, folder, folderDisabled = false, showDate = true, sources = [], source = 's3', onsource = null, onfolder, folderInfo = '', onreload, onlogout, onmenu, drawerOpen = false,
-        menuBtn = $bindable(), onsynced = null, ingest = null, containers = false, title, sysTitle = false, status = [], lead = '', titleEl = $bindable() } = $props();
+        menuBtn = $bindable(), onsynced = null, ingest = null, containers = false, summary = null, title, sysTitle = false, status = [], lead = '', titleEl = $bindable() } = $props();
 
   const trail = $derived(crumbs(route.tab, route.tab === 'service' ? sysName(route.service) : route.service, containers));
   const name = $derived(trail.key ? $t(trail.key) : trail.text);
@@ -42,7 +42,7 @@
       </div>
     {/if}
     <div class="tools">
-      {#if folders?.length}<GlobalSearch {folder} />{/if}
+      <GlobalSearch {folder} {summary} {containers} admin={me?.role === 'admin'} />
       {#if me?.role === 'admin'}<SyncButton {onsynced} />{/if}
       <UserMenu {me} {ingest} {onlogout} {onreload} />
     </div>

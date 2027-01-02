@@ -252,10 +252,49 @@ const RUNS = [{ lang: 'id', source: '' }, { lang: 'id', source: 'kafka' }, { lan
   let st = await ring();
   if (!st.on || st.ring) throw new Error(`search button after closing the dialog with the mouse: focused ${st.on}, ring ${st.ring}`);
   await searchBtn.press('Enter');
-  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');   // the first Esc only clears the field
+  await page.keyboard.press('Escape');
   st = await ring();
   if (!st.on || !st.ring) throw new Error(`search button after closing the dialog with Esc: focused ${st.on}, ring ${st.ring}`);
   console.log('ok   header controls look alike; focus ring only after the keyboard');
+
+  // search: pages and services at once, the server's groups below without moving the chosen row, settings for admins,
+  // a dialog setting opens over Configuration, the text stays out of the address
+  {
+    const dlg = page.locator('dialog.gs'), field = page.locator('#gs-q');
+    const groups = () => dlg.locator('.grp').allInnerTexts();
+    const chosen = () => dlg.locator('[role=option][aria-selected=true] .lbl').innerText();
+    for (let i = 0; i < 3; i++) {   // Ctrl+K right after Esc opens it again
+      await page.keyboard.press('Control+k');
+      await field.waitFor();
+      await page.keyboard.press('Escape');
+    }
+    await page.keyboard.press('Control+k');
+    await field.waitFor();
+    const empty = await dlg.locator('[role=option]').count();
+    if ((await groups()).length !== 2 || empty < 4 || empty > 6) throw new Error(`search, empty: ${await groups()}, ${empty} rows`);
+    const box = await dlg.boundingBox();
+    if (Math.round(box.y) !== 72 || box.width > 620) throw new Error(`search panel: ${box.width} px wide at ${box.y} px from the top`);
+    await field.fill('in');
+    await field.press('ArrowDown');
+    const before = await chosen();
+    await page.waitForSelector('#gs-list[aria-busy="false"]');
+    if ((await chosen()) !== before) throw new Error(`search: the chosen row moved from ${before} to ${await chosen()}`);
+    await field.fill('zzzzzz');
+    await page.waitForFunction(() => document.querySelector('dialog.gs [role=status]').textContent.trim());
+    await field.fill('notif');
+    await dlg.locator('[role=option]', { hasText: /Notif/ }).click();
+    await page.locator('dialog.dlg[open]').waitFor();
+    if (!page.url().includes('/configuration') || page.url().includes('notif')) throw new Error(`search: a setting opened at ${page.url()}`);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('dialog[open]'));
+    await page.keyboard.press('Control+k');
+    await field.fill('security');
+    await field.press('Enter');
+    await page.waitForURL(/\/security/);
+    if (await page.locator('dialog.gs[open]').count()) throw new Error('search stayed open after Enter');
+    await page.waitForFunction(() => document.activeElement?.tagName === 'H1');
+    console.log('ok   search (local and server groups, chosen row, settings dialog, focus)');
+  }
 
   // both themes, chosen in the user menu, render the Overview without script errors; the look belongs to the signed-in app only
   const errsBefore = problems.length;

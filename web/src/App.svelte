@@ -306,7 +306,7 @@
   {#if drawer}<button class="backdrop" aria-label={$t('nav.close')} onclick={closeDrawer}></button>{/if}
 
   <div class="wrap" class:collapsed inert={drawer || undefined}>
-    <Header {me} route={{ ...$route, folder }} {folders} {folder} showDate={!NO_DATE.includes($route.tab)} folderDisabled={$route.tab === 'trends' || !isDataTab}
+    <Header {me} route={{ ...$route, folder }} {folders} {folder} {summary} showDate={!NO_DATE.includes($route.tab)} folderDisabled={$route.tab === 'trends' || !isDataTab}
       sources={noSource ? [] : meta?.sources || []} source={$route.source} onsource={setSource} onfolder={setFolder} folderInfo={pickerInfo} onreload={reload} {onsynced} onlogout={logout} onmenu={openDrawer} drawerOpen={drawer} bind:menuBtn
       {title} sysTitle={$route.tab === 'service'} {status} {lead} bind:titleEl={h1} ingest={meta?.ingest} containers={!!meta?.containers && meta.source === 'collector'} />
     <div class="body">

@@ -1658,9 +1658,11 @@ The menu listed every service and every setting, and the header held seven contr
 - **Header**: breadcrumb, source, day, Search, Sync, user menu; language, theme, time zone and ingest state moved into the user menu.
 - **Index pages** `/services` and `/configuration`; the old `/admin/configuration` and `/admin/notifications` open their dialog over the latter.
 - **Style "Sheet"** for the signed-in app, with Geist fonts bundled (`web/src/theme.css`, both themes checked by `tools/check_contrast.mjs`).
-- **Search**: the new search panel is the second part of this stage.
+- **Search**: one panel (button or `Ctrl+K` / `⌘K`, also without logs) for pages, services, settings (admins) and the log
+  data. Pages, settings and services are matched in the browser, in the current language and in English
+  (`web/src/searchLocal.js`); IPs, accounts, request IDs and URLs still come from `POST /api/v1/search`.
 
-Tests: `tests/test_menu.mjs`, `tests/test_state.mjs`, `tools/smoke_browser.cjs`.
+Tests: `tests/test_menu.mjs`, `tests/test_search.mjs`, `tests/test_state.mjs`, `tools/smoke_browser.cjs`.
 
 ## Stage 72 — AI Models and Suggest with AI
 

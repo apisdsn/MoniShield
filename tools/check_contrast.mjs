@@ -43,6 +43,7 @@ const PAIRS = [
 const SHEET_PAIRS = [
   ['label', 'sheet', TEXT, 'label on the sheet'], ['label', 'bg', TEXT, 'menu item'], ['fg', 'sel', TEXT, 'marked menu item'], ['fg', 'row-hover', TEXT, 'text on a hovered row'],
   ['muted', 'row-hover', TEXT, 'secondary text on a hovered row'], ['err', 'bg', TEXT, 'menu badge'], ['err', 'sel', TEXT, 'menu badge, marked item'], ['on', 'accent', TEXT, 'text on the accent'],
+  ['fg', 'wash', TEXT, 'chosen search row'], ['muted', 'wash', TEXT, 'secondary text on the chosen search row'], ['err', 'wash', TEXT, 'errors on the chosen search row'],
   ['sheet', 'fg', TEXT, 'avatar initials'], ['accent', 'sel', GRAPHIC, 'icon of the marked item'], ['muted', 'bg', GRAPHIC, 'menu icon'],
 ];
 

@@ -140,6 +140,12 @@ The home page and the sign-in screens keep their look.
   Services and settings are no longer listed in the menu: they have the index pages `/services` and `/configuration`.
 - **Header** (first row of the sheet, sticky, 61 px): breadcrumb; data source; log day; Search; Sync; user menu. Phone: menu
   button, page name, Search, Sync, avatar, and a second row with source and day. The title and status line scroll with the page.
+- **Search** (button, or `Ctrl+K` / `⌘K`; `/` stays with the page's filter): a panel over a veil, at most 620 px wide,
+  72 px from the top (phone: 8 px), 60 px input row, results scrolling inside. Groups: Pages (with the menu group at the
+  right), Services of the chosen day (errors at the right), Settings (admins, once something is typed), then IPs, accounts,
+  request IDs and URLs of the log day (from 2 characters). Empty field: three pages and three services; typed: up to five
+  per group, names that start with the text first, matched in the current language and in English. The chosen row stays
+  when the log results arrive. ↑ ↓ choose, Enter opens, Esc closes; combobox and listbox roles.
 - **User menu**: a small dialog with the language and theme choices, account items, Sign Out, time zone and last ingest.
   Manage Users and Ingest & Import are in Configuration.
 

@@ -21,7 +21,7 @@ on a local computer). Update this file whenever an item below changes. The stage
 
 In order of the requests. "Plan" = section of [`04-plan.md`](04-plan.md).
 
-**Redesign (stage 71, in progress)**: the owner chose the style "Sheet" and the order menu/header/search, Overview and Availability, Security, Configuration, the other pages. Done: menu, header, user menu, the index pages `/services` and `/configuration` ([`04-plan.md`](04-plan.md), stage 71). The pages themselves keep their contents until their own step.
+**Redesign (stage 71 done, stages 73 and later next)**: the owner chose the style "Sheet" and the order menu/header/search, Overview and Availability, Security, Configuration, the other pages. Done: menu, header, user menu, the index pages `/services` and `/configuration`, and the search panel for pages, services, settings and log data ([`04-plan.md`](04-plan.md), stage 71). The pages themselves keep their contents until their own step.
 
 **Incidents (stage 70, done, 2027-01-02)**: every switched-on alert is kept on the page **Incidents** with states, timeline and notes ([`15-incidents.md`](15-incidents.md)). Endpoints that do not answer and certificates that expire (stage 69) are recorded there too.
 

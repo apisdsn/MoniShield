@@ -28,6 +28,18 @@ log day, **Search** (`Ctrl+K`, `⌘K` on a Mac), **Sync** (admins) and your avat
 of all times and the state of the last ingest below. Language and theme are kept per browser; the sign-in page and the home page
 have their own two buttons for them. On very wide screens (above 2200 px) the app is drawn larger automatically.
 
+### Search
+
+**Search** in the header, or `Ctrl+K` (`⌘K` on a Mac), opens one field for the whole app (`/` still jumps to the filter of
+the page). Before you type it offers a few pages and services of the chosen day. As you type it lists:
+
+- **Pages**, **Services** (with their errors of the day) and, for admins, **Settings**; a name in either language works,
+  and so does a group name (`infrastructure` lists its pages).
+- From two characters, what the logs of the chosen day hold: **Source IPs** (also the beginning of an address),
+  **Accounts**, **Request IDs** (from 6 characters) and **URL / Endpoint**. A row opens its page with the filter filled in.
+
+`↑` `↓` choose, `Enter` opens, `Esc` closes.
+
 ### New log folders
 
 Copy the folder (`YYYY-MM-DD/…`) into the log folder, then an admin just presses the **Sync data** button
