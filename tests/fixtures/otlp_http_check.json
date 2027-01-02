@@ -1,0 +1,829 @@
+{
+ "resourceMetrics": [
+  {
+   "resource": {},
+   "scopeMetrics": [
+    {
+     "scope": {
+      "name": "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/httpcheckreceiver",
+      "version": "0.163.2"
+     },
+     "metrics": [
+      {
+       "name": "httpcheck.duration",
+       "description": "Measures the duration of the HTTP check.",
+       "unit": "ms",
+       "gauge": {
+        "dataPoints": [
+         {
+          "attributes": [
+           {
+            "key": "http.url",
+            "value": {
+             "stringValue": "http://127.0.0.1:1/x"
+            }
+           }
+          ],
+          "startTimeUnixNano": "1798887378809190336",
+          "timeUnixNano": "1798887379810629351",
+          "asInt": "0"
+         }
+        ]
+       }
+      },
+      {
+       "name": "httpcheck.error",
+       "description": "Records errors occurring during HTTP check.",
+       "unit": "{error}",
+       "sum": {
+        "dataPoints": [
+         {
+          "attributes": [
+           {
+            "key": "http.url",
+            "value": {
+             "stringValue": "http://127.0.0.1:1/x"
+            }
+           },
+           {
+            "key": "error.message",
+            "value": {
+             "stringValue": "Get \"http://127.0.0.1:1/x\": dial tcp 127.0.0.1:1: connect: connection refused"
+            }
+           }
+          ],
+          "startTimeUnixNano": "1798887378809190336",
+          "timeUnixNano": "1798887379810629351",
+          "asInt": "1"
+         }
+        ],
+        "aggregationTemporality": 2
+       }
+      },
+      {
+       "name": "httpcheck.status",
+       "description": "1 if the check resulted in status_code matching the status_class, otherwise 0.",
+       "unit": "1",
+       "sum": {
+        "dataPoints": [
+         {
+          "attributes": [
+           {
+            "key": "http.url",
+            "value": {
+             "stringValue": "http://127.0.0.1:1/x"
+            }
+           },
+           {
+            "key": "http.status_class",
+            "value": {
+             "stringValue": "4xx"
+            }
+           },
+           {
+            "key": "http.method",
+            "value": {
+             "stringValue": "GET"
+            }
+           }
+          ],
+          "startTimeUnixNano": "1798887378809190336",
+          "timeUnixNano": "1798887379810629351",
+          "asInt": "0"
+         },
+         {
+          "attributes": [
+           {
+            "key": "http.url",
+            "value": {
+             "stringValue": "http://127.0.0.1:1/x"
+            }
+           },
+           {
+            "key": "http.status_class",
+            "value": {
+             "stringValue": "5xx"
+            }
+           },
+           {
+            "key": "http.method",
+            "value": {
+             "stringValue": "GET"
+            }
+           }
+          ],
+          "startTimeUnixNano": "1798887378809190336",
+          "timeUnixNano": "1798887379810629351",
+          "asInt": "0"
+         },
+         {
+          "attributes": [
+           {
+            "key": "http.url",
+            "value": {
+             "stringValue": "http://127.0.0.1:1/x"
+            }
+           },
+           {
+            "key": "http.status_class",
+            "value": {
+             "stringValue": "1xx"
+            }
+           },
+           {
+            "key": "http.method",
+            "value": {
+             "stringValue": "GET"
+            }
+           }
+          ],
+          "startTimeUnixNano": "1798887378809190336",
+          "timeUnixNano": "1798887379810629351",
+          "asInt": "0"
+         },
+         {
+          "attributes": [
+           {
+            "key": "http.url",
+            "value": {
+             "stringValue": "http://127.0.0.1:1/x"
+            }
+           },
+           {
+            "key": "http.status_class",
+            "value": {
+             "stringValue": "2xx"
+            }
+           },
+           {
+            "key": "http.method",
+            "value": {
+             "stringValue": "GET"
+            }
+           }
+          ],
+          "startTimeUnixNano": "1798887378809190336",
+          "timeUnixNano": "1798887379810629351",
+          "asInt": "0"
+         },
+         {
+          "attributes": [
+           {
+            "key": "http.url",
+            "value": {
+             "stringValue": "http://127.0.0.1:1/x"
+            }
+           },
+           {
+            "key": "http.status_class",
+            "value": {
+             "stringValue": "3xx"
+            }
+           },
+           {
+            "key": "http.method",
+            "value": {
+             "stringValue": "GET"
+            }
+           }
+          ],
+          "startTimeUnixNano": "1798887378809190336",
+          "timeUnixNano": "1798887379810629351",
+          "asInt": "0"
+         }
+        ],
+        "aggregationTemporality": 2
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "resource": {},
+   "scopeMetrics": [
+    {
+     "scope": {
+      "name": "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/httpcheckreceiver",
+      "version": "0.163.2"
+     },
+     "metrics": [
+      {
+       "name": "httpcheck.duration",
+       "description": "Measures the duration of the HTTP check.",
+       "unit": "ms",
+       "gauge": {
+        "dataPoints": [
+         {
+          "attributes": [
+           {
+            "key": "http.url",
+            "value": {
+             "stringValue": "http://127.0.0.1:9081/503"
+            }
+           }
+          ],
+          "startTimeUnixNano": "1798887378809157298",
+          "timeUnixNano": "1798887379810597838",
+          "asInt": "1"
+         }
+        ]
+       }
+      },
+      {
+       "name": "httpcheck.status",
+       "description": "1 if the check resulted in status_code matching the status_class, otherwise 0.",
+       "unit": "1",
+       "sum": {
+        "dataPoints": [
+         {
+          "attributes": [
+           {
+            "key": "http.url",
+            "value": {
+             "stringValue": "http://127.0.0.1:9081/503"
+            }
+           },
+           {
+            "key": "http.status_code",
+            "value": {
+             "intValue": "503"
+            }
+           },
+           {
+            "key": "http.method",
+            "value": {
+             "stringValue": "GET"
+            }
+           },
+           {
+            "key": "http.status_class",
+            "value": {
+             "stringValue": "5xx"
+            }
+           }
+          ],
+          "startTimeUnixNano": "1798887378809157298",
+          "timeUnixNano": "1798887379810597838",
+          "asInt": "1"
+         },
+         {
+          "attributes": [
+           {
+            "key": "http.url",
+            "value": {
+             "stringValue": "http://127.0.0.1:9081/503"
+            }
+           },
+           {
+            "key": "http.status_class",
+            "value": {
+             "stringValue": "1xx"
+            }
+           },
+           {
+            "key": "http.method",
+            "value": {
+             "stringValue": "GET"
+            }
+           }
+          ],
+          "startTimeUnixNano": "1798887378809157298",
+          "timeUnixNano": "1798887379810597838",
+          "asInt": "0"
+         },
+         {
+          "attributes": [
+           {
+            "key": "http.url",
+            "value": {
+             "stringValue": "http://127.0.0.1:9081/503"
+            }
+           },
+           {
+            "key": "http.status_class",
+            "value": {
+             "stringValue": "2xx"
+            }
+           },
+           {
+            "key": "http.method",
+            "value": {
+             "stringValue": "GET"
+            }
+           }
+          ],
+          "startTimeUnixNano": "1798887378809157298",
+          "timeUnixNano": "1798887379810597838",
+          "asInt": "0"
+         },
+         {
+          "attributes": [
+           {
+            "key": "http.url",
+            "value": {
+             "stringValue": "http://127.0.0.1:9081/503"
+            }
+           },
+           {
+            "key": "http.status_class",
+            "value": {
+             "stringValue": "3xx"
+            }
+           },
+           {
+            "key": "http.method",
+            "value": {
+             "stringValue": "GET"
+            }
+           }
+          ],
+          "startTimeUnixNano": "1798887378809157298",
+          "timeUnixNano": "1798887379810597838",
+          "asInt": "0"
+         },
+         {
+          "attributes": [
+           {
+            "key": "http.url",
+            "value": {
+             "stringValue": "http://127.0.0.1:9081/503"
+            }
+           },
+           {
+            "key": "http.status_class",
+            "value": {
+             "stringValue": "4xx"
+            }
+           },
+           {
+            "key": "http.method",
+            "value": {
+             "stringValue": "GET"
+            }
+           }
+          ],
+          "startTimeUnixNano": "1798887378809157298",
+          "timeUnixNano": "1798887379810597838",
+          "asInt": "0"
+         }
+        ],
+        "aggregationTemporality": 2
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "resource": {},
+   "scopeMetrics": [
+    {
+     "scope": {
+      "name": "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/httpcheckreceiver",
+      "version": "0.163.2"
+     },
+     "metrics": [
+      {
+       "name": "httpcheck.duration",
+       "description": "Measures the duration of the HTTP check.",
+       "unit": "ms",
+       "gauge": {
+        "dataPoints": [
+         {
+          "attributes": [
+           {
+            "key": "http.url",
+            "value": {
+             "stringValue": "https://127.0.0.1:9443/ok"
+            }
+           }
+          ],
+          "startTimeUnixNano": "1798887378809375294",
+          "timeUnixNano": "1798887379810432971",
+          "asInt": "9"
+         }
+        ]
+       }
+      },
+      {
+       "name": "httpcheck.error",
+       "description": "Records errors occurring during HTTP check.",
+       "unit": "{error}",
+       "sum": {
+        "dataPoints": [
+         {
+          "attributes": [
+           {
+            "key": "http.url",
+            "value": {
+             "stringValue": "https://127.0.0.1:9443/ok"
+            }
+           },
+           {
+            "key": "error.message",
+            "value": {
+             "stringValue": "Get \"https://127.0.0.1:9443/ok\": tls: failed to verify certificate: x509: cannot validate certificate for 127.0.0.1 because it doesn't contain any IP SANs"
+            }
+           }
+          ],
+          "startTimeUnixNano": "1798887378809375294",
+          "timeUnixNano": "1798887379810432971",
+          "asInt": "1"
+         }
+        ],
+        "aggregationTemporality": 2
+       }
+      },
+      {
+       "name": "httpcheck.status",
+       "description": "1 if the check resulted in status_code matching the status_class, otherwise 0.",
+       "unit": "1",
+       "sum": {
+        "dataPoints": [
+         {
+          "attributes": [
+           {
+            "key": "http.url",
+            "value": {
+             "stringValue": "https://127.0.0.1:9443/ok"
+            }
+           },
+           {
+            "key": "http.status_class",
+            "value": {
+             "stringValue": "4xx"
+            }
+           },
+           {
+            "key": "http.method",
+            "value": {
+             "stringValue": "GET"
+            }
+           }
+          ],
+          "startTimeUnixNano": "1798887378809375294",
+          "timeUnixNano": "1798887379810432971",
+          "asInt": "0"
+         },
+         {
+          "attributes": [
+           {
+            "key": "http.url",
+            "value": {
+             "stringValue": "https://127.0.0.1:9443/ok"
+            }
+           },
+           {
+            "key": "http.status_class",
+            "value": {
+             "stringValue": "5xx"
+            }
+           },
+           {
+            "key": "http.method",
+            "value": {
+             "stringValue": "GET"
+            }
+           }
+          ],
+          "startTimeUnixNano": "1798887378809375294",
+          "timeUnixNano": "1798887379810432971",
+          "asInt": "0"
+         },
+         {
+          "attributes": [
+           {
+            "key": "http.url",
+            "value": {
+             "stringValue": "https://127.0.0.1:9443/ok"
+            }
+           },
+           {
+            "key": "http.status_class",
+            "value": {
+             "stringValue": "1xx"
+            }
+           },
+           {
+            "key": "http.method",
+            "value": {
+             "stringValue": "GET"
+            }
+           }
+          ],
+          "startTimeUnixNano": "1798887378809375294",
+          "timeUnixNano": "1798887379810432971",
+          "asInt": "0"
+         },
+         {
+          "attributes": [
+           {
+            "key": "http.url",
+            "value": {
+             "stringValue": "https://127.0.0.1:9443/ok"
+            }
+           },
+           {
+            "key": "http.status_class",
+            "value": {
+             "stringValue": "2xx"
+            }
+           },
+           {
+            "key": "http.method",
+            "value": {
+             "stringValue": "GET"
+            }
+           }
+          ],
+          "startTimeUnixNano": "1798887378809375294",
+          "timeUnixNano": "1798887379810432971",
+          "asInt": "0"
+         },
+         {
+          "attributes": [
+           {
+            "key": "http.url",
+            "value": {
+             "stringValue": "https://127.0.0.1:9443/ok"
+            }
+           },
+           {
+            "key": "http.status_class",
+            "value": {
+             "stringValue": "3xx"
+            }
+           },
+           {
+            "key": "http.method",
+            "value": {
+             "stringValue": "GET"
+            }
+           }
+          ],
+          "startTimeUnixNano": "1798887378809375294",
+          "timeUnixNano": "1798887379810432971",
+          "asInt": "0"
+         }
+        ],
+        "aggregationTemporality": 2
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "resource": {},
+   "scopeMetrics": [
+    {
+     "scope": {
+      "name": "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/httpcheckreceiver",
+      "version": "0.163.2"
+     },
+     "metrics": [
+      {
+       "name": "httpcheck.duration",
+       "description": "Measures the duration of the HTTP check.",
+       "unit": "ms",
+       "gauge": {
+        "dataPoints": [
+         {
+          "attributes": [
+           {
+            "key": "http.url",
+            "value": {
+             "stringValue": "https://localhost:9443/ok?a=1&b=x%20y"
+            }
+           }
+          ],
+          "startTimeUnixNano": "1798887378809285982",
+          "timeUnixNano": "1798887379810597472",
+          "asInt": "11"
+         }
+        ]
+       }
+      },
+      {
+       "name": "httpcheck.status",
+       "description": "1 if the check resulted in status_code matching the status_class, otherwise 0.",
+       "unit": "1",
+       "sum": {
+        "dataPoints": [
+         {
+          "attributes": [
+           {
+            "key": "http.url",
+            "value": {
+             "stringValue": "https://localhost:9443/ok?a=1&b=x%20y"
+            }
+           },
+           {
+            "key": "http.status_class",
+            "value": {
+             "stringValue": "1xx"
+            }
+           },
+           {
+            "key": "http.method",
+            "value": {
+             "stringValue": "GET"
+            }
+           }
+          ],
+          "startTimeUnixNano": "1798887378809285982",
+          "timeUnixNano": "1798887379810597472",
+          "asInt": "0"
+         },
+         {
+          "attributes": [
+           {
+            "key": "http.url",
+            "value": {
+             "stringValue": "https://localhost:9443/ok?a=1&b=x%20y"
+            }
+           },
+           {
+            "key": "http.status_code",
+            "value": {
+             "intValue": "200"
+            }
+           },
+           {
+            "key": "http.method",
+            "value": {
+             "stringValue": "GET"
+            }
+           },
+           {
+            "key": "http.status_class",
+            "value": {
+             "stringValue": "2xx"
+            }
+           }
+          ],
+          "startTimeUnixNano": "1798887378809285982",
+          "timeUnixNano": "1798887379810597472",
+          "asInt": "1"
+         },
+         {
+          "attributes": [
+           {
+            "key": "http.url",
+            "value": {
+             "stringValue": "https://localhost:9443/ok?a=1&b=x%20y"
+            }
+           },
+           {
+            "key": "http.status_class",
+            "value": {
+             "stringValue": "3xx"
+            }
+           },
+           {
+            "key": "http.method",
+            "value": {
+             "stringValue": "GET"
+            }
+           }
+          ],
+          "startTimeUnixNano": "1798887378809285982",
+          "timeUnixNano": "1798887379810597472",
+          "asInt": "0"
+         },
+         {
+          "attributes": [
+           {
+            "key": "http.url",
+            "value": {
+             "stringValue": "https://localhost:9443/ok?a=1&b=x%20y"
+            }
+           },
+           {
+            "key": "http.status_class",
+            "value": {
+             "stringValue": "4xx"
+            }
+           },
+           {
+            "key": "http.method",
+            "value": {
+             "stringValue": "GET"
+            }
+           }
+          ],
+          "startTimeUnixNano": "1798887378809285982",
+          "timeUnixNano": "1798887379810597472",
+          "asInt": "0"
+         },
+         {
+          "attributes": [
+           {
+            "key": "http.url",
+            "value": {
+             "stringValue": "https://localhost:9443/ok?a=1&b=x%20y"
+            }
+           },
+           {
+            "key": "http.status_class",
+            "value": {
+             "stringValue": "5xx"
+            }
+           },
+           {
+            "key": "http.method",
+            "value": {
+             "stringValue": "GET"
+            }
+           }
+          ],
+          "startTimeUnixNano": "1798887378809285982",
+          "timeUnixNano": "1798887379810597472",
+          "asInt": "0"
+         }
+        ],
+        "aggregationTemporality": 2
+       }
+      },
+      {
+       "name": "httpcheck.tls.cert_remaining",
+       "description": "Time in seconds until certificate expiry, as specified by `NotAfter` field in the x.509 certificate. Negative values represent time in seconds since expiration.",
+       "unit": "s",
+       "gauge": {
+        "dataPoints": [
+         {
+          "attributes": [
+           {
+            "key": "http.url",
+            "value": {
+             "stringValue": "https://localhost:9443/ok?a=1&b=x%20y"
+            }
+           },
+           {
+            "key": "http.tls.issuer",
+            "value": {
+             "stringValue": "CN=localhost"
+            }
+           },
+           {
+            "key": "http.tls.cn",
+            "value": {
+             "stringValue": "localhost"
+            }
+           },
+           {
+            "key": "http.tls.san",
+            "value": {
+             "arrayValue": {
+              "values": [
+               {
+                "stringValue": "localhost"
+               }
+              ]
+             }
+            }
+           }
+          ],
+          "startTimeUnixNano": "1798887378809285982",
+          "timeUnixNano": "1798887379810597472",
+          "asInt": "777423"
+         }
+        ]
+       }
+      },
+      {
+       "name": "httpcheck.validation.passed",
+       "description": "Number of response validations that passed.",
+       "unit": "{validation}",
+       "sum": {
+        "dataPoints": [
+         {
+          "attributes": [
+           {
+            "key": "http.url",
+            "value": {
+             "stringValue": "https://localhost:9443/ok?a=1&b=x%20y"
+            }
+           },
+           {
+            "key": "validation.type",
+            "value": {
+             "stringValue": "contains"
+            }
+           }
+          ],
+          "startTimeUnixNano": "1798887378809285982",
+          "timeUnixNano": "1798887379810597472",
+          "asInt": "1"
+         }
+        ],
+        "aggregationTemporality": 2
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

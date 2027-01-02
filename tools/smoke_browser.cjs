@@ -9,7 +9,7 @@ const BASE = process.argv[2] || 'http://127.0.0.1:8777';
 const SHOTS = process.argv[3] || '';
 const PW0 = 'smoke-test-first-password', PW1 = 'Smoke-Test-Second-Password-2026!';
 const PAGES = ['overview', 'command-center', 'trends', 'security', 'root-causes', 'availability', 'pods', 'business', 'tracing', 'raw-logs',
-  'services/event-api', 'servers', 'collectors', 'admin/log-formats', 'admin/analysis', 'admin/users', 'admin/ingest', 'admin/configuration', 'admin/notifications'];
+  'services/event-api', 'servers', 'endpoints', 'collectors', 'admin/log-formats', 'admin/analysis', 'admin/users', 'admin/ingest', 'admin/configuration', 'admin/notifications'];
 const RUNS = [{ lang: 'id', source: '' }, { lang: 'id', source: 'kafka' }, { lang: 'id', source: 'collector' }, { lang: 'en', source: '' }];
 
 (async () => {
@@ -439,7 +439,7 @@ const RUNS = [{ lang: 'id', source: '' }, { lang: 'id', source: 'kafka' }, { lan
   console.log('ok   Collectors: sections per group, fold (remembered), search, status filter, change group, metric options and the upgrade command');
 
   // pages that do not depend on a date have no date picker; the data pages keep it, and the header controls stay at the right edge
-  for (const path of ['/servers', '/collectors']) {
+  for (const path of ['/servers', '/endpoints', '/collectors']) {
     await page.goto(BASE + path);
     await page.waitForSelector('header.top');
     if (await page.locator('#folder-select').count()) throw new Error(`the date picker is shown on ${path}`);
@@ -685,6 +685,60 @@ const RUNS = [{ lang: 'id', source: '' }, { lang: 'id', source: 'kafka' }, { lan
   }
   await page.setViewportSize({ width: 1440, height: 900 });
   console.log('ok   consistency: toolbar heights and centres, no glyph icons, 44 px targets at 390 px, one row height, no coloured dash');
+
+  // Endpoints (stage 69, sample data of tools/seed_endpoints.py): tiles filter, search, details of a chosen row and of #e=<id>,
+  // Check Now, add, edit and delete through the dialog; at 1440, 1100, 390 and 320 px no sideways scroll and 44 px targets
+  {
+    await page.evaluate(() => localStorage.setItem('lang', 'en'));
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.goto(BASE + '/endpoints');
+    await page.waitForSelector('.detail h2');
+    const rows = () => page.locator('.list tbody tr').count();
+    const total = await rows();
+    if (total !== 7 || (await page.locator('.detail h2').innerText()) !== 'Payments') throw new Error(`Endpoints: ${total} rows, the endpoint that is down is not chosen first`);
+    await page.click('.tiles .tile:has-text("Down")');
+    if ((await rows()) !== 1) throw new Error('Endpoints: the Down tile does not filter');
+    await page.click('button:has-text("Show All")');
+    await page.fill('.find input', 'reports.example');
+    if ((await rows()) !== 1) throw new Error('Endpoints: the search does not filter by address');
+    await page.click('.list tbody tr');
+    await page.waitForSelector('.detail h2:text-is("Reports")');
+    await page.waitForSelector('.detail canvas');
+    await page.click('button:has-text("Check Now")');
+    await page.waitForSelector('button:has-text("Checked Just Now")');
+    await page.click('button:has-text("Show All")');
+    await page.click('button:has-text("Add Endpoint")');
+    await page.fill('#ep-name', 'Shop');
+    await page.fill('#ep-url', 'http://169.254.169.254/');
+    await page.click('button:has-text("Save Endpoint")');
+    await page.waitForSelector('dialog[open] [role=alert]:has-text("cannot be checked")');
+    await page.fill('#ep-url', 'https://shop.example.com/');
+    await page.click('button:has-text("Test Now")');
+    await page.waitForSelector('dialog[open] .res.ok:has-text("certificate valid for 61 days")');
+    await page.click('button:has-text("Save Endpoint")');
+    await page.waitForSelector('.detail h2:text-is("Shop")');
+    await page.click('.detail button:has-text("Edit")');
+    await page.click('dialog[open] button:has-text("Delete Endpoint")');
+    await page.waitForSelector('dialog[open] .confirm:has-text("history are deleted too")');
+    await page.click('dialog[open] button:has-text("Delete Endpoint")');
+    await page.waitForFunction(() => document.querySelectorAll('.list tbody tr').length === 7);
+    const id = await page.evaluate(async () => (await (await fetch('/api/v1/endpoints')).json()).items.find((x) => x.name === 'Website').id);
+    await page.goto(`${BASE}/endpoints#e=${id}`);
+    await page.waitForSelector('.detail h2:text-is("Website")');
+    for (const width of [1440, 1100, 390, 320]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.waitForTimeout(500);
+      const bad = await page.evaluate(() => {
+        const out = [];
+        if (document.documentElement.scrollWidth > document.documentElement.clientWidth) out.push('sideways scroll');
+        for (const e of document.querySelectorAll('main button, main input')) { const r = e.getBoundingClientRect(); if (r.height && r.height < 43.5) out.push(`target ${e.textContent.slice(0, 20)} ${Math.round(r.height)}`); }
+        return out;
+      });
+      if (bad.length) throw new Error(`Endpoints at ${width}px: ${bad.slice(0, 5).join(' | ')}`);
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    console.log('ok   Endpoints: filter, search, details, Check Now, add (refused address, Test Now), delete, #e=<id>, no sideways scroll and 44 px targets down to 320 px');
+  }
 
   // Analysis pages of the Collector source (stage 62): the state each page shows for a Caddy JSON access log and a JSON application log without a
   // request ID, then the Analysis Settings page (add a business metric from the suggestions, save) and the Business page with that metric.

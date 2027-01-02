@@ -9,6 +9,7 @@
 //   /admin/users, /admin/ingest, /collectors          admin screens
 // #pod=<host or pod> on /raw-logs: the page opens with that pod's lines (the Collectors page links to it); #svc=<service> adds one service
 //   (the Servers page links to a container's lines)
+//   /endpoints   addresses that are checked; #e=<id> opens one (no folder; not about a data source)
 //   /servers   load of the servers and containers that collectors report (no folder; not about a data source)
 //   /password, /email, /admin/configuration, /admin/notifications   open a pop-up over the Overview (App.svelte)
 //   /login?next=<app address>   sign-in page (App.svelte); afterwards the app goes to `next` (only an app address)
@@ -22,11 +23,11 @@ import { writable, get } from 'svelte/store';
 import { setSource } from './api.js';
 import { LAYERS } from './pathFlow.js';
 
-export const TABS = ['overview', 'command-center', 'trends', 'security', 'root-causes', 'availability', 'pods', 'business', 'tracing', 'raw-logs', 'servers'];
+export const TABS = ['overview', 'command-center', 'trends', 'security', 'root-causes', 'availability', 'pods', 'business', 'tracing', 'raw-logs', 'servers', 'endpoints'];
 export const ADMIN = ['admin/users', 'admin/ingest', 'collectors', 'admin/log-formats', 'admin/analysis'];
 /** Pages that do not depend on the chosen date: the header hides the date picker there (the source switch is hidden on the same
  *  pages and on the Servers page by App.svelte). Servers has its own range; Collectors, Log Formats and Analysis Settings are not per date. */
-export const NO_DATE = ['servers', 'collectors', 'admin/log-formats', 'admin/analysis'];
+export const NO_DATE = ['servers', 'endpoints', 'collectors', 'admin/log-formats', 'admin/analysis'];
 export const SOURCES = ['s3', 'kafka', 'collector'];   // data sources (the API's ?source=); S3 is the default and is not written to the address
 const DIALOGS = ['password', 'email', 'admin/configuration', 'admin/notifications'];
 const SERVER = /^\/(api|map|swagger|assets|fonts|flags)(\/|$)/;   // paths the server answers itself (never app pages)
@@ -56,13 +57,14 @@ export function parse(address) {
   else if (tab.startsWith('services/')) { service = tab.slice(9); tab = 'service'; }
   else if (!TABS.includes(tab) && !ADMIN.includes(tab) && !DIALOGS.includes(tab)) tab = 'overview';   // unknown address
   const filter = {};   // only when set, and only on the Command Center
+  if (tab === 'endpoints' && /^\d+$/.test(f.get('e') || '')) filter.e = f.get('e');   // the endpoint to open
   if (tab === 'command-center' && LAYERS.includes(q.get('layer'))) filter.layer = q.get('layer');
   if (tab === 'command-center' && /^[A-Z]{2}$/.test(q.get('country') || '')) filter.country = q.get('country');
   return { ...filter, tab, service, folder: q.get('folder') || null, module: q.get('module') || null, q: f.get('search') || q.get('search') || null, pod: tab === 'raw-logs' ? f.get('pod') || null : null, svc: tab === 'raw-logs' ? f.get('svc') || null : null,
            source: SOURCES.includes(q.get('source')) ? q.get('source') : 's3' };
 }
 
-export function build({ tab, service, folder, module, layer = null, country = null, q = null, pod = null, svc = null, source }) {
+export function build({ tab, service, folder, module, layer = null, country = null, q = null, pod = null, svc = null, e = null, source }) {
   if (tab === 'home') return '/';
   const path = tab === 'service' ? `services/${encodeURIComponent(service)}` : tab === 'ip' ? 'ips' : tab;
   const qs = new URLSearchParams(), hs = new URLSearchParams();
@@ -74,6 +76,7 @@ export function build({ tab, service, folder, module, layer = null, country = nu
   if (src !== 's3' && SOURCES.includes(src)) qs.set('source', src);   // links inside the page keep the data source
   if (tab === 'ip' && service) hs.set('ip', service);   // personal data: after "#", never sent to a server
   if (q) hs.set('search', q);
+  if (e && tab === 'endpoints') hs.set('e', e);
   if (pod && tab === 'raw-logs') hs.set('pod', pod);
   if (svc && tab === 'raw-logs') hs.set('svc', svc);
   const s = qs.toString(), f = hs.toString();
@@ -104,6 +107,7 @@ export function go(patch, { replace = false } = {}) {
   if (patch.tab && !('q' in patch)) next.q = null;
   if (patch.tab && !('pod' in patch)) next.pod = null;
   if (patch.tab && !('svc' in patch)) next.svc = null;
+  if (patch.tab && !('e' in patch)) next.e = null;
   const url = build(next);
   if (url !== here()) (replace ? history.replaceState : history.pushState).call(history, null, '', url);
   route.set(parse(url));

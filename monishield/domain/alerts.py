@@ -25,7 +25,9 @@ Events:
   metric_unusual  a server or container value far above its usual level for that hour (the Servers banner; off by default)
   disk_full       a mount point at or above the almost-full threshold (metric_anomaly.DISK_FULL)
   collector_offline  a collector that is Offline (Late does not count); one more message when it is back Online
-The three server events carry counts and a link to the Servers or Collectors page only: never a host, container, collector or mount name.
+  endpoint_down   an endpoint that does not answer (domain/endpoints.py); one more message when it answers again
+  cert_expiring   a certificate of an endpoint within a chosen number of days of its end; once per endpoint and threshold
+The server and endpoint events carry counts and a link to their page only: never a host, container, collector, mount, endpoint or address.
 An event is sent once per key (e.g. 'spike:2026-10-06'); recorded in the alert_log table (history on the page).
 """
 import datetime, hashlib, json, re, urllib.parse
@@ -255,6 +257,9 @@ T = dict(
             unusual='Nilai server tidak biasa', disk_full='Disk hampir penuh', col_off='Collector offline', col_on='Collector kembali online',
             m_unusual='Server: {n} nilai tidak biasa ({kinds})', m_disk='Server: {n} disk hampir penuh ({pct}% atau lebih terpakai)',
             m_off='Collector: {n} offline', m_on='Collector: {n} kembali online', k_cpu='CPU {n}', k_mem='memori {n}',
+            ep_down='Endpoint tidak menjawab', ep_up='Endpoint menjawab lagi', ep_cert='Sertifikat hampir habis',
+            m_ep_down='{n} endpoint tidak menjawab.', m_ep_up='{n} endpoint menjawab lagi.', m_cert='{n} sertifikat hampir habis; yang pertama {days}.',
+            m_cert_over='{n} sertifikat sudah habis masa berlakunya.', days='dalam {n} hari', days_0='kurang dari 1 hari lagi',
             test='Pesan uji MoniShield', test_text='Saluran ini sudah tersambung. Notifikasi berikutnya akan dikirim ke sini.',
             avg='rata-rata {n} hari: {v}', open='Buka', n5xx='Respons 5xx', errors='Error (semua layanan)', upstream_errors='Error koneksi upstream',
             atk_req='Request serangan', attack_ips='IP sumber serangan', login_fail_ips='IP dengan login gagal', requests='Request HTTP',
@@ -283,6 +288,10 @@ T = dict(
             m_off='Collectors: {n} offline', m_on='Collectors: {n} back online', k_cpu='CPU {n}', k_mem='memory {n}',
             m_unusual_1='Servers: 1 unusual value ({kinds})', m_disk_1='Servers: 1 disk almost full ({pct}% or more used)',
             m_off_1='Collectors: 1 offline', m_on_1='Collectors: 1 back online',
+            ep_down='Endpoint does not answer', ep_up='Endpoint answers again', ep_cert='Certificate expiring',
+            m_ep_down='{n} endpoints do not answer.', m_ep_down_1='1 endpoint does not answer.', m_ep_up='{n} endpoints answer again.', m_ep_up_1='1 endpoint answers again.',
+            m_cert='{n} certificates expire soon; the first {days}.', m_cert_1='1 certificate expires soon, {days}.',
+            m_cert_over='{n} certificates have expired.', m_cert_over_1='1 certificate has expired.', days='in {n} days', days_1='in 1 day', days_0='in less than 1 day',
             test='MoniShield test message', test_text='This channel is connected. Future notifications will be sent here.',
             avg='{n}-day average: {v}', open='Open', n5xx='5xx responses', errors='Errors (all services)', upstream_errors='Upstream connection errors',
             atk_req='Attack requests', attack_ips='Attack source IPs', login_fail_ips='IPs with failed logins', requests='HTTP requests',
@@ -512,7 +521,8 @@ TEST_NEEDS = dict(telegram=('bot_token', 'chat_id'), discord=('webhook_url',), e
 
 
 # Server metrics and collectors (stage 63)
-WATCH = ('metric_unusual', 'disk_full', 'collector_offline')
+ENDPOINT_WATCH = ('endpoint_down', 'cert_expiring')
+WATCH = ('metric_unusual', 'disk_full', 'collector_offline', *ENDPOINT_WATCH)
 KIND_ORDER = ('mem_used', 'cpu')   # memory first, like the example text
 
 
@@ -534,6 +544,8 @@ def server_events(cfg, state, found):
     state = {event: [ids already notified and still open]} (the ids are hashes, see watch_id).
     found = {event: {id: kind} | None}; None = this check could not run (the state of that event is kept). For collector_offline also
     found['collector_online'] = ids that are Online now and found['collector_late'] = ids that are Late (still open, no new alert).
+    For endpoint_down: found['endpoint_up'] = ids that answer now (back) and found['endpoint_wait'] = ids without a current result
+    (still open). For cert_expiring: found[…] = {id: (endpoint, days left)}, the message counts endpoints, not ids.
     messages = [(event, title, text, add, drop)]: once the message was sent, `add` goes into the state of that event and `drop` leaves it; new_state
     already holds what is certain without a message (cleared items gone). An item alerts once until it clears; a new item while others are open sends the
     current counts; the offline collectors that are Online again get one \"back online\" message."""
@@ -543,10 +555,10 @@ def server_events(cfg, state, found):
         cur = found.get(ev)
         if cur is None: continue
         was = set(state.get(ev) or [])
-        late = was & set(found.get('collector_late') or ()) if ev == 'collector_offline' else set()
-        keep = (was & set(cur)) | late
-        back = sorted(was & set(found.get('collector_online') or ())) if ev == 'collector_offline' else []
-        new[ev] = sorted(keep | set(back))   # a recovered collector stays until its "back online" message went out
+        wait, answers = {'collector_offline': ('collector_late', 'collector_online'), 'endpoint_down': ('endpoint_wait', 'endpoint_up')}.get(ev, (None, None))
+        keep = (was & set(cur)) | (was & set(found.get(wait) or ()))
+        back = sorted((was - set(cur)) & set(found.get(answers) or ()))
+        new[ev] = sorted(keep | set(back))   # a recovered one stays until its "back" message went out
         fresh = set(cur) - was
         if fresh:
             if ev == 'metric_unusual':
@@ -554,14 +566,21 @@ def server_events(cfg, state, found):
                 for k in cur.values(): kinds[k] = kinds.get(k, 0) + 1
                 parts = ', '.join(_t(cfg, 'k_cpu' if k == 'cpu' else 'k_mem', n=kinds[k]) for k in KIND_ORDER if k in kinds)
                 msg = (ev, _t(cfg, 'unusual'), _text(cfg, 'm_unusual', len(cur), kinds=parts) + _page_link(cfg, 'servers'), set(cur), set())
+            elif ev == 'endpoint_down':
+                msg = (ev, _t(cfg, 'ep_down'), _text(cfg, 'm_ep_down', len(cur)) + _page_link(cfg, 'endpoints'), set(cur), set())
+            elif ev == 'cert_expiring':
+                first = min(cur[i][1] for i in fresh)
+                n = len({cur[i][0] for i in fresh})
+                text = _text(cfg, 'm_cert_over', n) if first < 0 else _text(cfg, 'm_cert', n, days=_t(cfg, 'days_0') if first == 0 else _text(cfg, 'days', first))
+                msg = (ev, _t(cfg, 'ep_cert'), text + _page_link(cfg, 'endpoints'), set(fresh), set())
             elif ev == 'disk_full':
                 msg = (ev, _t(cfg, 'disk_full'), _text(cfg, 'm_disk', len(cur), pct=int(DISK_FULL_PCT)) + _page_link(cfg, 'servers'), set(cur), set())
             else:
                 msg = (ev, _t(cfg, 'col_off'), _text(cfg, 'm_off', len(cur)) + _page_link(cfg, 'collectors'), set(cur), set())
             out.append(msg)
-        if ev == 'collector_offline':
-            if back:
-                out.append(('collector_offline', _t(cfg, 'col_on'), _text(cfg, 'm_on', len(back)) + _page_link(cfg, 'collectors'), set(), set(back)))
+        if back:
+            title, key, page = ('col_on', 'm_on', 'collectors') if ev == 'collector_offline' else ('ep_up', 'm_ep_up', 'endpoints')
+            out.append((ev, _t(cfg, title), _text(cfg, key, len(back)) + _page_link(cfg, page), set(), set(back)))
     return out, new
 
 

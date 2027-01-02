@@ -2,8 +2,9 @@
 
 `normalize(platform, options)` checks the inputs an admin chose; `build(platform, base_url, options, version)` writes the
 collector's YAML (for Kubernetes: the values file of the official Helm chart). Inputs are logs and, since stage 56, server
-metrics (`host_metrics`, every platform) and container metrics (`container_metrics`, Docker hosts); endpoint checks come
-later. The log body stays the original line: no parsing operator is used, except the `container` operator
+metrics (`host_metrics`, every platform) and container metrics (`container_metrics`, Docker hosts). Endpoint checks (stage 69,
+docs/14-endpoints.md) are not an option of the collector: the endpoints that name it as a place are added to its configuration, on
+Linux, Docker and Windows (not Kubernetes: the DaemonSet would check once per node). The log body stays the original line: no parsing operator is used, except the `container` operator
 that unwraps Docker's JSON-file format. Metrics never include process data (no `process` scraper: command lines are personal data). The collector's key is never part of the text: the exporter reads it from the
 environment variable MONISHIELD_COLLECTOR_KEY (a systemd environment file, a service environment, a Kubernetes secret).
 Pure: standard library and monishield.domain only; the YAML is written by a tiny emitter for this fixed structure.
@@ -286,16 +287,29 @@ def _metric_receivers(platform, o):
     return r
 
 
-def host_config(platform, base, o):
+def _check_receiver(check):
+    """One endpoint, checked at its own interval. `endpoint` is the address as configured: results are matched by that text."""
+    target = dict(endpoint=check['url'], method='GET', timeout='10s')
+    if check.get('must_contain'): target['validations'] = [dict(contains=check['must_contain'])]
+    return dict(collection_interval=f"{check['interval_min']}m", targets=[target],
+                metrics={name: {'enabled': True} for name in ('httpcheck.validation.failed', 'httpcheck.validation.passed', 'httpcheck.tls.cert_remaining')})
+
+
+def host_config(platform, base, o, checks=()):
     receivers, metric_receivers = _receivers(platform, o), _metric_receivers(platform, o)
+    check_receivers = {f"http_check/{c['id']}": _check_receiver(c) for c in checks}
     pipelines = {}
     if has_logs(platform, o):
         pipelines['logs'] = dict(receivers=list(receivers), processors=['resource_detection', 'batch'], exporters=['otlp_http/monishield'])
     if metric_receivers:
         pipelines['metrics'] = dict(receivers=list(metric_receivers), processors=['resource_detection', 'metrics_transform/monishield', 'batch/metrics'],
                                     exporters=['otlp_http/monishield'])
-    return dict(extensions=extensions(QUEUE_DIRS[platform]), receivers={**receivers, **metric_receivers}, processors=processors(platform, o),
-                exporters=exporter(base, bool(metric_receivers)), service=dict(extensions=['file_storage'], pipelines=pipelines))
+    procs = processors(platform, o)
+    if check_receivers:   # their own pipeline: no host attributes on them, only a batch
+        procs['batch/metrics'] = dict(METRIC_BATCH)
+        pipelines['metrics/checks'] = dict(receivers=list(check_receivers), processors=['batch/metrics'], exporters=['otlp_http/monishield'])
+    return dict(extensions=extensions(QUEUE_DIRS[platform]), receivers={**receivers, **metric_receivers, **check_receivers}, processors=procs,
+                exporters=exporter(base, bool(metric_receivers or check_receivers)), service=dict(extensions=['file_storage'], pipelines=pipelines))
 
 
 def helm_values(base, version, o=None):
@@ -333,11 +347,13 @@ def helm_values(base, version, o=None):
             service=dict(extensions=['health_check', 'file_storage'], pipelines=pipelines)))
 
 
-def build(platform, receiver_url, options=None, version=''):
-    """The YAML text for a collector. `receiver_url` = MoniShield's address (see base_url); `version` is used by Kubernetes only."""
+def build(platform, receiver_url, options=None, version='', checks=()):
+    """The YAML text for a collector. `receiver_url` = MoniShield's address (see base_url); `version` is used by Kubernetes only;
+    `checks` = [dict(id, url, interval_min, must_contain)] of the endpoints this collector checks (without one the text is the same
+    as before endpoints existed)."""
     if platform not in QUEUE_DIRS: _bad('invalid_platform', 'Unknown platform.')
     base, o = base_url(receiver_url), normalize(platform, options)
     head = ['# Written by MoniShield. Changes are overwritten the next time the configuration is downloaded.',
             f'# The collector key is not in this file: it is read from the environment variable {KEY_ENV}.']
-    body = helm_values(base, version, o) if platform == 'kubernetes' else host_config(platform, base, o)
+    body = helm_values(base, version, o) if platform == 'kubernetes' else host_config(platform, base, o, checks)
     return '\n'.join(head + emit(body)) + '\n'

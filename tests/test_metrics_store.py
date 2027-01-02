@@ -135,7 +135,8 @@ def test_forget_removes_a_collector_everywhere(store):
 def test_the_service_runs_a_round_and_a_thread_that_stops(store):
     import types
     from monishield.application.metrics_service import MetricsService
-    ctx = types.SimpleNamespace(metrics=store, cfg=types.SimpleNamespace(metrics_raw_days=7, metrics_hour_days=90))
+    from monishield.infrastructure.checks_store import ChecksStore
+    ctx = types.SimpleNamespace(metrics=store, checks=ChecksStore(store), cfg=types.SimpleNamespace(metrics_raw_days=7, metrics_hour_days=90))
     old = datetime.datetime.now(UTC) - datetime.timedelta(days=2)
     store.add(1, points('h', 'cpu', old, 120, 4.0), {}, old)
     svc = MetricsService(ctx)

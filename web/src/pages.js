@@ -21,6 +21,7 @@ export const pages = registry({
   'admin-ingest': () => import('./pages/AdminIngest.svelte'),
   'collectors': () => import('./pages/Collectors.svelte'),
   'servers': () => import('./pages/Servers.svelte'),
+  'endpoints': () => import('./pages/Endpoints.svelte'),
   'overview': () => import('./pages/Overview.svelte'),
   'service': () => import('./pages/Service.svelte'),
   'trends': () => import('./pages/Trends.svelte'),

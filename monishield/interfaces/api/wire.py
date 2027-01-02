@@ -29,7 +29,7 @@ from .common import public
 router = APIRouter(prefix='/api/v1/crypto')
 HEADER = b'x-ms-enc'
 ZIP = b'x-ms-zip'
-ZIPPED = re.compile(r'/api/v1/(folders/[^/]+(/(?!raw(/|$)).*)?|servers(/.*)?|trends|meta|search)')   # the data reads, without Raw Logs
+ZIPPED = re.compile(r'/api/v1/(folders/[^/]+(/(?!raw(/|$)).*)?|servers(/.*)?|endpoints(/\d+)?|trends|meta|search)')   # the data reads, without Raw Logs
 ZIP_MIN, ZIP_THREAD, ZIP_LEVEL = 1024, 64 * 1024, 5   # level 5 on 560 KB of table JSON: 48 KB in 4 ms (level 1: 58 KB in 2 ms)
 
 

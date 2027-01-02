@@ -19,7 +19,7 @@ from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Integer, Large
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
-from monishield.domain import accounts, collectors
+from monishield.domain import accounts, collectors, endpoints
 from monishield.domain.accounts import PASSWORD_MAX, ROLES, AuthError, check_email, check_password, check_username, hash_password
 
 MAX_FAILED, LOCK_MINUTES = 5, 15
@@ -163,6 +163,26 @@ class Collector(Base):
     revoked_by: Mapped[str | None] = mapped_column(String(40))
     options: Mapped[str | None] = mapped_column(Text)   # JSON: the log inputs the admin chose (domain/collector_config.py); NULL = defaults
     group_name: Mapped[str | None] = mapped_column(String(40))   # the section it is listed under on the Collectors and Servers pages; NULL = no group
+    checks_hash: Mapped[str | None] = mapped_column(Text)   # the endpoint checks of the configuration it downloaded last (domain/collector_config.py)
+
+
+class Endpoint(Base):
+    """An address that is checked (docs/14-endpoints.md). The results are in the metrics file (infrastructure/checks_store.py);
+    the rules are in domain/endpoints.py."""
+    __tablename__ = 'endpoint'
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(60), nullable=False)
+    name_key: Mapped[str] = mapped_column(String(180), unique=True, nullable=False)   # case-folded: names differ by more than case
+    url: Mapped[str] = mapped_column(String(500), unique=True, nullable=False)
+    places: Mapped[str] = mapped_column(Text, nullable=False)   # JSON: "monishield" and collector ids
+    interval_min: Mapped[int] = mapped_column(Integer, nullable=False)
+    alert_after: Mapped[int] = mapped_column(Integer, nullable=False)
+    expect_status: Mapped[int] = mapped_column(Integer, nullable=False)
+    must_contain: Mapped[str | None] = mapped_column(String(200))
+    cert_days: Mapped[str] = mapped_column(String(20), nullable=False)   # "14,3"
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False)
+    created_by: Mapped[str | None] = mapped_column(String(40))
+    updated_at: Mapped[datetime.datetime] = mapped_column(DateTime, nullable=False)
 
 
 def now(): return datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None, microsecond=0)   # all times UTC
@@ -204,6 +224,8 @@ class Auth:
                 c.execute(text('ALTER TABLE collector ADD COLUMN options TEXT'))
             if 'group_name' not in {x['name'] for x in inspect(c).get_columns('collector')}:
                 c.execute(text('ALTER TABLE collector ADD COLUMN group_name VARCHAR(40)'))
+            if 'checks_hash' not in {x['name'] for x in inspect(c).get_columns('collector')}:
+                c.execute(text('ALTER TABLE collector ADD COLUMN checks_hash TEXT'))
 
     @contextlib.contextmanager
     def _tx(self):
@@ -642,7 +664,8 @@ class Auth:
                     created_at=iso(c.created_at), created_by=c.created_by, enrolled_at=iso(c.enrolled_at), last_seen=iso(c.last_seen),
                     last_ip=c.last_ip, version=c.version, options=json.loads(c.options) if c.options else None, group=c.group_name or '', revoked_at=iso(c.revoked_at), revoked_by=c.revoked_by,
                     enroll_expires=iso(c.enroll_expires) if c.enroll_hash and c.enroll_expires and c.enroll_expires > t else None,
-                    previous_valid_until=iso(c.prev_until) if c.prev_key_hash and c.prev_until and c.prev_until > t else None)
+                    previous_valid_until=iso(c.prev_until) if c.prev_key_hash and c.prev_until and c.prev_until > t else None,
+                    checks_seen=c.checks_hash or '')
 
     def _collector_row(self, s, cid):
         c = s.scalar(select(Collector).where(Collector.id == cid).with_for_update())
@@ -769,3 +792,75 @@ class Auth:
             self._audit(s, 'collector.delete', by, c.name, ip)
             s.delete(c)
         with self._lock: self._seen_at.pop(cid, None)
+
+    def collector_set_checks(self, cid, value):
+        """What checks the configuration it just downloaded holds."""
+        with self._tx() as s: s.execute(update(Collector).where(Collector.id == cid).values(checks_hash=value))
+
+    # Endpoints (docs/14-endpoints.md). The audit entries hold the name and the host, never a query string.
+    @staticmethod
+    def _endpoint(e):
+        return dict(id=e.id, name=e.name, url=e.url, places=json.loads(e.places), interval_min=e.interval_min, alert_after=e.alert_after,
+                    expect_status=e.expect_status, must_contain=e.must_contain, cert_days=[int(x) for x in e.cert_days.split(',') if x],
+                    created_at=iso(e.created_at), created_by=e.created_by, updated_at=e.updated_at.isoformat(sep=' '))
+
+    def _endpoint_row(self, s, eid):
+        e = s.scalar(select(Endpoint).where(Endpoint.id == eid).with_for_update())
+        if not e: raise AuthError('not_found', 'Endpoint not found.', 404)
+        return e
+
+    @staticmethod
+    def _endpoint_fill(e, d):
+        e.name, e.name_key, e.url, e.places = d['name'], d['name'].casefold(), d['url'], json.dumps(d['places'])
+        e.interval_min, e.alert_after, e.expect_status, e.must_contain = d['interval_min'], d['alert_after'], d['expect_status'], d['must_contain']
+        e.cert_days = ','.join(str(x) for x in d['cert_days'])
+        e.updated_at = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+
+    def _endpoint_unique(self, s, d, eid):
+        for column, value, code, message in ((Endpoint.name_key, d['name'].casefold(), 'name_taken', 'An endpoint with this name already exists.'),
+                                             (Endpoint.url, d['url'], 'url_taken', 'This address is already checked.')):
+            if s.scalar(select(Endpoint.id).where(column == value, Endpoint.id != (eid or 0))): raise AuthError(code, message, 409)
+
+    def _endpoint_flush(self, s):
+        try: s.flush()
+        except IntegrityError:   # two admins at once
+            s.rollback(); raise AuthError('name_taken', 'An endpoint with this name already exists.', 409) from None
+
+    def endpoint_list(self):
+        with self._tx() as s: return [self._endpoint(e) for e in s.scalars(select(Endpoint).order_by(Endpoint.id))]
+
+    def endpoint_get(self, eid):
+        with self._tx() as s: return self._endpoint(self._endpoint_row(s, eid))
+
+    def endpoint_create(self, d, by=None, ip=None, limit=100):
+        with self._tx() as s:
+            if s.scalar(select(func.count()).select_from(Endpoint)) >= limit: raise AuthError('too_many_endpoints', f'At most {limit} endpoints.', 409)
+            self._endpoint_unique(s, d, None)
+            e = Endpoint(created_at=now(), created_by=(by or {}).get('username'))
+            self._endpoint_fill(e, d)
+            s.add(e)
+            self._endpoint_flush(s)
+            self._audit(s, 'endpoint.add', by, f"{d['name']} ({endpoints.host_of(d['url'])})", ip)
+            return self._endpoint(e)
+
+    def endpoint_update(self, eid, d, by=None, ip=None):
+        with self._tx() as s:
+            e = self._endpoint_row(s, eid)
+            self._endpoint_unique(s, d, eid)
+            self._endpoint_fill(e, d)
+            self._endpoint_flush(s)
+            self._audit(s, 'endpoint.edit', by, f"{d['name']} ({endpoints.host_of(d['url'])})", ip)
+            return self._endpoint(e)
+
+    def endpoint_delete(self, eid, by=None, ip=None):
+        with self._tx() as s:
+            e = self._endpoint_row(s, eid)
+            self._audit(s, 'endpoint.delete', by, f'{e.name} ({endpoints.host_of(e.url)})', ip)
+            s.delete(e)
+
+    def endpoint_drop_place(self, cid):
+        """A deleted collector is no longer a place of any endpoint (its id may be given to a new one)."""
+        with self._tx() as s:
+            for e in s.scalars(select(Endpoint)):
+                places = json.loads(e.places)
+                if cid in places: e.places = json.dumps([p for p in places if p != cid]); e.updated_at = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)

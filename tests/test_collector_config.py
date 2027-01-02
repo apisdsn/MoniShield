@@ -1,6 +1,6 @@
 """Collector configuration (docs/12-collector.md, step 5): the YAML per platform, validation, quoting, the install scripts.
 The real `otelcol-contrib validate` runs when the binary is there (py tools/fetch_otelcol.py) and is skipped otherwise."""
-import os, re, shutil, subprocess, sys
+import json, os, re, shutil, subprocess, sys
 
 import pytest
 
@@ -507,3 +507,31 @@ def test_upgrade_tells_docker_from_the_new_config_and_an_old_one():
     for text, want in ((old, True), (new, True), (plain, False)):
         r = subprocess.run(['grep', '-qE', pattern], input=text, text=True)
         assert (r.returncode == 0) == want
+
+
+CHECKS = [dict(id=3, url='https://www.example.com/?a=1&b=x%20y', interval_min=1, must_contain='Welcome "you": #1'),
+          dict(id=7, url='http://payments.internal:8080/health', interval_min=15, must_contain=None)]
+
+
+def test_endpoint_checks_are_added_only_when_there_are_some():
+    for platform in ('linux', 'docker', 'windows'):
+        options = cc.stored(platform, None)
+        plain = cc.build(platform, BASE, options)
+        assert plain == cc.build(platform, BASE, options, checks=[])
+        text = cc.build(platform, BASE, options, checks=CHECKS)
+        for part in ('http_check/3:', 'http_check/7:', 'collection_interval: "15m"', 'metrics/checks:', 'metrics_endpoint:', 'httpcheck.tls.cert_remaining:'):
+            assert part in text, (platform, part)
+        assert 'http_check' not in plain
+    kube = cc.build('kubernetes', BASE, None, '0.163.2', CHECKS)
+    assert 'http_check' not in kube
+
+
+@pytest.mark.skipif(not otelcol(), reason='run tools/fetch_otelcol.py to download otelcol-contrib')
+@pytest.mark.parametrize('platform', ['linux', 'docker', 'windows'])
+@pytest.mark.parametrize('metrics', [True, False])
+def test_the_real_collector_accepts_the_checks(platform, metrics, tmp_path):
+    options = dict(cc.default_options(platform), host_metrics=metrics)
+    if platform == 'docker': options.update(container_metrics=metrics)
+    if platform == 'windows': options.update(channels=[], files=[dict(path='C:\\logs\\*.log', service='app')])   # event logs only load on Windows
+    code, out = validate(otelcol(), tmp_path, cc.build(platform, BASE, options, checks=CHECKS))
+    assert code == 0, out

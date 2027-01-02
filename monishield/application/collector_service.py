@@ -41,9 +41,14 @@ class CollectorService:
         """Change the group; an empty one removes it. The audit entry is written only when it really changes."""
         return self._open(self.store.collector_set_group(cid, self._group(group), admin, ip))
 
-    def config(self, info, base_url):
-        """The collector's configuration text for its platform (Helm values for Kubernetes)."""
-        return collector_config.build(info['platform'], base_url, collector_config.stored(info['platform'], info.get('options')), self.ctx.cfg.collector_otel_version)
+    def config(self, info, base_url, downloaded=False):
+        """The collector's configuration text for its platform (Helm values for Kubernetes), with the endpoint checks it does.
+        `downloaded`: the collector itself is getting it, so what it checks from now on is remembered."""
+        checks = [] if info['platform'] == 'kubernetes' else self.ctx.endpoints.checks_for(info['id'])
+        text = collector_config.build(info['platform'], base_url, collector_config.stored(info['platform'], info.get('options')),
+                                      self.ctx.cfg.collector_otel_version, checks)
+        if downloaded: self.ctx.endpoints.downloaded(info['id'], checks)
+        return text
 
     def new_token(self, cid, admin, ip=None):
         token = self.store.collector_new_token(cid, admin, ip)
@@ -59,6 +64,7 @@ class CollectorService:
     def delete(self, cid, admin, ip=None):
         self.store.collector_delete(cid, admin, ip)
         self.ctx.metrics.forget(cid)   # its metrics go with it: the id may be given to a new collector
+        self.ctx.endpoints.collector_deleted(cid)
 
     def enroll(self, token, ip=None, version=None):
         """-> (collector, key). Any bad token gives the same error and counts toward the caller's IP limit."""

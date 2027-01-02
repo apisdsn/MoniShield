@@ -4,6 +4,8 @@ is rolled up again just gets the same numbers plus late points), then points old
 S4_METRICS_HOUR_DAYS are deleted. Roll-up always comes before the delete, so a raw point is never removed before it is in its hour."""
 import datetime, threading
 
+from monishield.domain import timezone
+
 EVERY = 300   # seconds between two rounds
 
 
@@ -20,6 +22,9 @@ class MetricsService:
         now, cfg, store = now or _now(), self.ctx.cfg, self.ctx.metrics
         hours = store.rollup(now)
         deleted = store.prune(now, cfg.metrics_raw_days, cfg.metrics_hour_days)
+        # the results of the endpoint checks share the file: days first, so a day is never lost to the delete
+        self.ctx.checks.rollup(int(timezone.current().delta.total_seconds()))
+        self.ctx.checks.prune(now, cfg.metrics_raw_days, cfg.metrics_hour_days)
         self.last = dict(at=now.isoformat(timespec='seconds'), hours=hours, deleted=deleted)
         return self.last
 
@@ -43,5 +48,6 @@ class MetricsService:
             try: self.run()
             except Exception as e:   # noqa: BLE001  the thread must not die; the next round tries again
                 self.last = dict(at=_now().isoformat(timespec='seconds'), error=type(e).__name__)
-            try: self.ctx.alerts.check_servers()   # unusual values, full disks, offline collectors (notifications; on this thread, never on the receiver's)
-            except Exception: pass   # noqa: BLE001  a notification problem must not stop the roll-up
+            for check in ('check_servers', 'check_endpoints'):   # notifications; on this thread, never on the receiver's
+                try: getattr(self.ctx.alerts, check)()
+                except Exception: pass   # noqa: BLE001  a notification problem must not stop the roll-up

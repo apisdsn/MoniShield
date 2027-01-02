@@ -1634,3 +1634,7 @@ Measured in Chromium on synthetic data, 1 million lines per day, CPU slowed 4 ti
 |---|---|---|
 | elements on the page | 77,692 | 6,962 |
 | drawn after the answer arrived | 7.0 s | 1.1 s |
+
+## Stage 69 — Endpoints & SSL (done, 2027-01-02)
+
+A page for addresses that are opened at a fixed interval from this server and from collectors: status, answer time, 30 days, uptime, certificate and outages; admins add, edit, delete, test and check. Definitions in the account database, results in `metrics.duckdb`, collector checks through the OpenTelemetry `http_check` receiver, notifications `endpoint_down` and `cert_expiring`. Details and the address rules: [`14-endpoints.md`](14-endpoints.md).

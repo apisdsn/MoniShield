@@ -35,7 +35,7 @@
   const tip = (s) => (collapsed ? s : undefined);
 
   const ICON = { overview: 'overview', 'command-center': 'globe', trends: 'trend', security: 'shield', 'root-causes': 'search',
-                 availability: 'pulse', pods: 'box', business: 'briefcase', tracing: 'route', 'raw-logs': 'terminal', servers: 'server' };
+                 availability: 'pulse', pods: 'box', business: 'briefcase', tracing: 'route', 'raw-logs': 'terminal', servers: 'server', endpoints: 'check' };
   const ingestTone = $derived(ingest?.running ? 'accent' : ingest?.last_status === 'ok' ? 'ok' : ingest?.last_status ? 'err' : '');
 
   const label = (tab) => (tab === 'pods' && containers ? 'tab.containers' : `tab.${tab}`);   // Docker hosts: the Pods page is the Containers page

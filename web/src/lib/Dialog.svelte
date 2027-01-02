@@ -1,13 +1,13 @@
 <!-- Modal dialog (DRD §3.11): the browser's built-in <dialog> with showModal(), so content behind it cannot be
      focused (focus trapped inside), Esc closes, and the title becomes the accessible name. Focus returns to the element
      that opened it. Full screen on phones (≤ 560 px). open = $bindable; onclose is called every time it closes.
-     wide = up to 860 px (configuration forms with several columns). subtitle = a muted line under the title. -->
+     wide = up to 860 px (configuration forms with several columns); mid = 640 px (a form of two columns). subtitle = a muted line under the title. -->
 <script>
   import { tick } from 'svelte';
   import { t } from '../i18n.js';
   import Icon from './Icon.svelte';
   import { restoreFocus } from './focus.js';
-  let { open = $bindable(false), title, onclose = null, returnFocus = null, children, footer = null, wide = false, subtitle = null } = $props();   // returnFocus: fallback when the trigger is already gone from the page
+  let { open = $bindable(false), title, onclose = null, returnFocus = null, children, footer = null, wide = false, mid = false, subtitle = null } = $props();   // returnFocus: fallback when the trigger is already gone from the page
   let el = $state(), trigger = null;
   const id = `dlg-${Math.random().toString(36).slice(2, 8)}`;
 
@@ -27,7 +27,7 @@
   }
 </script>
 
-<dialog bind:this={el} class="dlg card" class:wide aria-labelledby={id} onclose={closed}>
+<dialog bind:this={el} class="dlg card" class:wide class:mid aria-labelledby={id} onclose={closed}>
   <header>
     {#if subtitle}<div class="ttl"><h2 {id}>{title}</h2><p class="muted">{subtitle}</p></div>{:else}<h2 {id}>{title}</h2>{/if}
     <button type="button" class="icon-btn x" aria-label={$t('action.close')} title={$t('action.close')} onclick={() => (open = false)}><Icon name="close" size={18} /></button>
@@ -46,6 +46,7 @@
   .dlg[open] { display: flex; flex-direction: column; }
   .dlg:focus-visible { outline: none; }   /* focus lands on the dialog itself when it has no field: no ring around the whole box */
   .dlg.wide { width: min(860px, calc(100vw - 32px)); }
+  .dlg.mid { width: min(640px, calc(100vw - 32px)); }
   .dlg[open] { animation: dlg-in 0.18s ease-out; }
   @keyframes dlg-in { from { opacity: 0; transform: translateY(8px) scale(0.985); } }
   @media (prefers-reduced-motion: reduce) { .dlg[open] { animation: none; } }
@@ -60,11 +61,12 @@
     padding: 6px 14px 14px 20px; margin: 0 6px 6px 0;   /* 14 + 6 = the 20 px edge of the header; the bar ends above the corner */
     scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; scrollbar-gutter: stable;
   }
+  .mid .body { scrollbar-gutter: auto; }   /* a form in two columns: its right edge is the one of the buttons below */
   .body::-webkit-scrollbar { width: 8px; }
   .body::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 8px; }
   .body::-webkit-scrollbar-track { background: transparent; margin: 4px 0; }
   footer { flex: none; display: flex; gap: 10px; flex-wrap: wrap; padding: 12px 20px 20px; border-top: 1px solid var(--line); }
   @media (max-width: 560px) {
-    .dlg, .dlg.wide { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; border: 0; }
+    .dlg, .dlg.wide, .dlg.mid { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; border: 0; }
   }
 </style>

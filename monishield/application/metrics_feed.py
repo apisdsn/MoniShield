@@ -4,7 +4,7 @@ each series is needed: it is kept in memory (`Rates`), so a restart of the serve
 Keeps counts per collector for the status page."""
 import datetime, threading
 
-from monishield.domain import otlp_metrics
+from monishield.domain import otlp_checks, otlp_metrics
 
 MAX_REJECT_TEXT = 300
 
@@ -27,8 +27,12 @@ class MetricsFeed:
         return datetime.timedelta(hours=h) if h else None
 
     def receive(self, collector, payload, now):
-        """-> the OTLP answer. The points are stored when this returns."""
+        """-> the OTLP answer. The points are stored when this returns. Results of endpoint checks (no host in them) are taken out
+        first and go to the endpoints."""
+        payload, checks = otlp_checks.split(payload)
         points, counters, targets, rejected, ignored = otlp_metrics.parse_metrics(payload, collector['name'], now, self.max_age())
+        if checks:
+            for why, n in self.ctx.endpoints.receive(collector, checks, now, self.max_age()).items(): rejected[why] = rejected.get(why, 0) + n
         with self._lock: points = points + otlp_metrics.rate_points(counters, self.rates, collector['id'])
         if points or targets: self.store.add(collector['id'], points, targets, now)
         answer = otlp_metrics.partial_success(rejected)

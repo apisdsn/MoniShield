@@ -149,6 +149,33 @@ export const srv = derived(lang, (l) => (s) => (typeof s !== 'string' || !s ? s 
 // Error messages that carry details (allowed buckets, limits, names): in Indonesian mode the whole sentence is translated
 // so the details are kept; errors not listed here use the per-code dictionary. [English sentence, Indonesian]
 const ERR_ID = [
+  // endpoints (monishield/domain/endpoints.py, application/endpoint_service.py)
+  [/^Endpoint not found\.$/, 'Endpoint tidak ditemukan.'],
+  [/^Enter the address, for example https:\/\/www\.example\.com\/\.$/, 'Isi alamatnya, misalnya https://www.example.com/.'],
+  [/^The address is longer than 500 characters\.$/, 'Alamat lebih dari 500 karakter.'],
+  [/^The address must not contain spaces, quotes, backslashes or "\$"\.$/, 'Alamat tidak boleh berisi spasi, tanda kutip, garis miring terbalik, atau "$$".'],
+  [/^The address is not valid\.$/, 'Alamat tidak sah.'],
+  [/^The address must start with http:\/\/ or https:\/\/\.$/, 'Alamat harus diawali http:// atau https://.'],
+  [/^The address must not contain a user name or password\.$/, 'Alamat tidak boleh berisi nama pengguna atau kata sandi.'],
+  [/^The address has no host name\.$/, 'Alamat tidak memuat nama host.'],
+  [/^The port must be between 1 and 65535\.$/, 'Port harus antara 1 dan 65535.'],
+  [/^The host name is not valid\.$/, 'Nama host tidak sah.'],
+  [/^The name must be 1–60 characters\.$/, 'Nama 1–60 karakter.'],
+  [/^Choose at least one place to check from\.$/, 'Pilih minimal satu tempat pemeriksaan.'],
+  [/^A chosen collector cannot check endpoints\.$/, 'Collector yang dipilih tidak bisa memeriksa endpoint.'],
+  [/^This address cannot be checked: link-local, metadata, multicast and reserved addresses are refused, and MoniShield cannot check its own loopback address\.$/, 'Alamat ini tidak bisa diperiksa: alamat link-local, metadata, multicast, dan cadangan ditolak, dan MoniShield tidak bisa memeriksa alamat loopback-nya sendiri.'],
+  [/^The expected status must be 200–299 or 400–599\.$/, 'Status yang diharapkan harus 200–299 atau 400–599.'],
+  [/^The expected text is at most 200 characters, on one line and without "\$"\.$/, 'Teks yang diharapkan paling banyak 200 karakter, satu baris, dan tanpa "$$".'],
+  [/^Certificate alerts can be 30, 14, 7 or 3 days\.$/, 'Peringatan sertifikat bisa 30, 14, 7, atau 3 hari.'],
+  [/^The interval must be 1, 5 or 15 minutes\.$/, 'Selang harus 1, 5, atau 15 menit.'],
+  [/^Alert after 1, 2 or 3 failed checks\.$/, 'Peringatkan setelah 1, 2, atau 3 pemeriksaan gagal.'],
+  [/^An endpoint with this name already exists\.$/, 'Endpoint dengan nama ini sudah ada.'],
+  [/^This address is already checked\.$/, 'Alamat ini sudah diperiksa.'],
+  [/^At most (\d+) endpoints\.$/, 'Paling banyak $1 endpoint.'],
+  [/^Only its collectors check this endpoint, at its own interval\.$/, 'Endpoint ini hanya diperiksa collector-nya, pada selangnya sendiri.'],
+  [/^This endpoint is being checked right now\.$/, 'Endpoint ini sedang diperiksa.'],
+  [/^Test Now checks from MoniShield; choose MoniShield as a place to use it\.$/, 'Uji Sekarang memeriksa dari MoniShield; pilih MoniShield sebagai tempat untuk memakainya.'],
+  [/^Too many checks; wait a minute\.$/, 'Terlalu banyak pemeriksaan; tunggu satu menit.'],
   // collectors (monishield/domain/collectors.py, infrastructure/auth.py)
   [/^Collector name must be 1–63 characters: lowercase letters, digits and hyphen, starting with a letter or digit\.$/, 'Nama collector 1–63 karakter: huruf kecil, angka, dan tanda hubung, diawali huruf atau angka.'],
   [/^Platform must be one of: (.*)\.$/, 'Platform harus salah satu dari: $1.'],

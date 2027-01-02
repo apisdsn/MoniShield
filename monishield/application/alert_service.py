@@ -103,6 +103,7 @@ class Notifier:
 
     def __init__(self, ctx):
         self.ctx, self._lock, self._tried = ctx, threading.Lock(), {}
+        self._checks_queued = threading.Event()   # a check of the endpoints is waiting to run
 
     def _cfg(self): return alerts.load(self.ctx.cfg)
 
@@ -258,6 +259,42 @@ class Notifier:
             for ev, title, text, add, drop in messages:
                 r = deliver(ctx, cfg, f'{ev}:{time.time_ns()}', ev, title, text)
                 if r and not all(r.values()):   # at least one channel got it
+                    new[ev] = sorted((set(new.get(ev) or ()) | add) - drop); sent.append((ev, alerts.scrub(text)))
+            if new != state: ctx.auth.setting_set(self.STATE, new)
+        return sent
+
+    # Endpoints & SSL (stage 69)
+    def after_checks(self):
+        """Right after a place of an endpoint changed, in the background. Several changes at once are one run."""
+        if self._checks_queued.is_set(): return
+        self._checks_queued.set()
+
+        def run():
+            self._checks_queued.clear()   # a change from here on queues another run
+            self.check_endpoints()
+        threading.Thread(target=lambda: self._try(run), name='alerts', daemon=True).start()
+
+    def _try(self, fn):
+        try: fn()
+        except Exception: pass   # noqa: BLE001  notifications must not bring the server down
+
+    def check_endpoints(self, now=None):
+        """Endpoints that do not answer (with one message when they answer again) and certificates that expire soon (once per
+        chosen threshold). Messages carry counts and a link only. Shares the open-item state with `check_servers`; each keeps the
+        events of the other. -> [(event, text)] sent (for tests)."""
+        cfg, ctx, sent = self._cfg(), self.ctx, []
+        with self._lock:
+            if not alerts.active(cfg) or not any(cfg['events'].get(e) for e in alerts.ENDPOINT_WATCH): return sent
+            state = (ctx.auth.setting_get(self.STATE) or {}).get('value') or {}
+            problems, up, waiting, expiry = ctx.endpoints.watch(now)
+            ids = lambda items: {alerts.watch_id('endpoint', e) for e in items}   # noqa: E731
+            found = dict(endpoint_down={alerts.watch_id('endpoint', p['endpoint_id']): '' for p in problems['endpoint_down'].values()},
+                         endpoint_up=ids(up), endpoint_wait=ids(waiting),
+                         cert_expiring={alerts.watch_id('cert', eid, t): (eid, days) for eid, days, chosen in expiry for t in chosen if days <= t})
+            messages, new = alerts.server_events(cfg, state, found)
+            for ev, title, text, add, drop in messages:
+                r = deliver(ctx, cfg, f'{ev}:{time.time_ns()}', ev, title, text)
+                if r and not all(r.values()):
                     new[ev] = sorted((set(new.get(ev) or ()) | add) - drop); sent.append((ev, alerts.scrub(text)))
             if new != state: ctx.auth.setting_set(self.STATE, new)
         return sent

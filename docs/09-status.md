@@ -93,6 +93,7 @@ Questions answered along the way, recorded so they are not asked again:
 
 ## Next steps (in order)
 
+000000000. **Endpoints & SSL (stage 69, done, 2027-01-02)**: the Endpoints page, checks from this server and from collectors, notifications ([`14-endpoints.md`](14-endpoints.md)). Open: a collector resolves names and follows redirects itself, so the address rules for its checks cover literal addresses only; Kubernetes collectors cannot check; the Incidents feature will read `EndpointService.problems()`.
 00000000. **Notifications for server metrics and collectors (stage 63, done, 2026-11-15)**: events *Unusual Server Values* (off by default), *Disk Almost Full* and *Collector Offline* (on by default) with counts and a link only ([`13-metrics.md`](13-metrics.md) section 9a, [`10-user-guide.md`](10-user-guide.md) *Notifications*). Open: an `.env` with an explicit `S4_ALERT_EVENTS` list needs the new events ticked on the page; no quiet period.
 0000000. **Analysis pages for any log (stage 62, done, 2026-11-15)**: Availability, Root Causes, Request Tracing, Containers and Business for the Collector source, and Configuration → *Analysis Settings* ([`10-user-guide.md`](10-user-guide.md), *Analysis Settings*). The S3 and Kafka numbers are unchanged (tests/test_api.py, tests/test_http_cards.py). Open: a re-parse of lines already read when the request ID field changes (new lines only for now); log line rules for services read by the legacy Spring Boot format; the Containers page lists only containers the Servers metrics know.
 

@@ -127,7 +127,7 @@
   const folderInfo = $derived(folders.find((f) => f.folder === folder) || null);
   const isAdminTab = $derived(ADMIN.includes($route.tab));
   // the Servers page is about the collectors' metrics: no folder, no data source (its sidebar entry sits in the Analysis group)
-  const NO_FOLDER = ['servers'];
+  const NO_FOLDER = ['servers', 'endpoints'];
   const isDataTab = $derived(!isAdminTab && !NO_FOLDER.includes($route.tab));
   const noSource = $derived(NO_DATE.includes($route.tab));   // the source switch does not apply there
   // #/password and #/email (old Indonesian path): open the account pop-up over the Overview (lib/AccountDialogs.svelte)
@@ -351,6 +351,8 @@
         <Lazy of="analysis-settings" {onready} />
       {:else if $route.tab === 'servers'}
         <Lazy of="servers" admin={me.role === 'admin'} {reloadKey} {onready} />
+      {:else if $route.tab === 'endpoints'}
+        <Lazy of="endpoints" admin={me.role === 'admin'} {reloadKey} {onready} />
       {:else if !folders.length}
         <EmptyState title={$t('state.no_data')} text={me.role === 'admin' ? '' : $t('state.no_data_user')}>
           {#if me.role === 'admin'}<a class="btn primary" href={build({ tab: 'admin/ingest', service: null })}>{$t('menu.ingest')}</a>{/if}

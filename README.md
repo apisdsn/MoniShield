@@ -175,7 +175,7 @@ opened on the server, and each server has its own key.
 3. The collector shows **Online** within a minute, its logs appear under **Raw Logs** and the server on **Servers**.
 
 Upgrade an installed collector in place with `sudo sh install.sh --upgrade` (downloaded the same way; no token needed).
-Details: [`docs/12-collector.md`](docs/12-collector.md), [`docs/13-metrics.md`](docs/13-metrics.md).
+Details: [`docs/12-collector.md`](docs/12-collector.md), [`docs/13-metrics.md`](docs/13-metrics.md), [`docs/14-endpoints.md`](docs/14-endpoints.md).
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -229,7 +229,7 @@ Command line, Kafka and S3 details, notifications and the block list are in the
 - [ ] Re-read only the files affected when a log format rule changes
 - [ ] An AI analyst for the causes of errors
 
-The current state and the reasons behind each item are in [`docs/09-status.md`](docs/09-status.md). More guides: [`docs/07-deploy-vps.md`](docs/07-deploy-vps.md) (a server with a domain), [`docs/11-log-formats.md`](docs/11-log-formats.md), [`docs/12-collector.md`](docs/12-collector.md), [`docs/13-metrics.md`](docs/13-metrics.md).
+The current state and the reasons behind each item are in [`docs/09-status.md`](docs/09-status.md). More guides: [`docs/07-deploy-vps.md`](docs/07-deploy-vps.md) (a server with a domain), [`docs/11-log-formats.md`](docs/11-log-formats.md), [`docs/12-collector.md`](docs/12-collector.md), [`docs/13-metrics.md`](docs/13-metrics.md), [`docs/14-endpoints.md`](docs/14-endpoints.md).
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 

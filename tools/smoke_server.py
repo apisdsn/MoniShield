@@ -3,7 +3,8 @@
     python tools/smoke_server.py <empty work dir> [port]
 
 Builds the small synthetic log folders of tests/logs_mini.py as the S3 source, copies the second day into the Kafka inbox
-as the Kafka source and into the collector inbox as the collector source, ingests all three offline, adds sample servers with metrics (tools/seed_metrics.py), and serves the built web UI (web/dist) on 127.0.0.1:<port> (default 8777).
+as the Kafka source and into the collector inbox as the collector source, ingests all three offline, adds sample servers with metrics (tools/seed_metrics.py)
+and sample endpoints (tools/seed_endpoints.py), and serves the built web UI (web/dist) on 127.0.0.1:<port> (default 8777).
 The admin password is the fixed test password below; the browser test changes it on first sign-in.
 """
 import contextlib, dataclasses, datetime, json, os, random, shutil, sys
@@ -14,6 +15,7 @@ sys.path[:0] = [ROOT, os.path.join(ROOT, 'tests'), os.path.join(ROOT, 'tools')]
 import uvicorn  # noqa: E402
 
 import logs_mini  # noqa: E402
+import seed_endpoints  # noqa: E402
 import seed_metrics  # noqa: E402
 from monishield.domain import config_model, log_formats, retention, services  # noqa: E402
 from monishield.infrastructure import config, db, ingest  # noqa: E402
@@ -130,6 +132,7 @@ def main(work, port=8777):
     async def lifespan(a):
         async with start_up(a):
             seed_metrics.seed(a)       # sample servers for the Servers page, before the first request is served
+            seed_endpoints.seed(a)     # sample endpoints; nothing is opened over the network
             yield
     app.router.lifespan_context = lifespan
     uvicorn.run(app, host='127.0.0.1', port=int(port), log_level='warning')

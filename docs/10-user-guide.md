@@ -149,7 +149,7 @@ image has it).
 User menu → **Configuration** → *Notifications* section → tick Telegram / Discord / Email, fill in the credentials (bot token + chat ID,
 webhook URL, or SMTP server), **Save**, then **Send test**. Sent on: spikes (≥ 2× the average of 7 comparable folders),
 critical attacks, failed ingest, S3 sync problems, today's log folder not arrived yet (the hour can be set), a failed backup,
-three server events (below), and — if ticked — the **daily summary** of every new S3 folder. Messages contain only numbers and links, **no IP addresses**;
+three server events and two endpoint events (below), and — if ticked — the **daily summary** of every new S3 folder. Messages contain only numbers and links, **no IP addresses**;
 credentials are never shown again after saving. The message language (Bahasa Indonesia or English) is chosen in the same
 section and applies to every channel.
 
@@ -160,6 +160,9 @@ Servers banner; off by default because it needs 5 days of data). An item alerts 
 sends a new message with the current counts, for example "Servers: 2 unusual values (memory 1, CPU 1)". The messages carry counts and a
 link to the Servers or Collectors page only: never a host, container, collector or mount point name. A `.env` that lists
 `S4_ALERT_EVENTS` explicitly keeps its list: tick the new events on the page.
+
+**Endpoint events** ([`14-endpoints.md`](14-endpoints.md)): *Endpoint Down* and *Certificate Expiring*, both on by default, with counts and a
+link only.
 
 The daily summary is a short report in four parts: the status on the first line (🟢 all clear, 🟡 needs a look, 🔴 critical: a
 5xx rate ≥ 5 % with at least 50 requests, or critical attacks), the main numbers against the 7-day average (▲ ▼ ≈), a numbered
@@ -404,6 +407,11 @@ greyed with when it was last seen; on a phone each is a card). When collectors h
 the **group buttons** (All Groups and one per group) filter them. With no metrics yet the page says so, and admins get a link to
 Collectors. A new collector sends metrics by default; a collector registered before this stage has them off: turn them on under
 Change Inputs, then run the upgrade command on the server. Details of what is collected and never collected: [`13-metrics.md`](13-metrics.md).
+
+### Endpoints
+
+**Endpoints** in the sidebar shows whether addresses answer and when their certificates expire, checked from MoniShield and from
+collectors. Administrators add them with **Add Endpoint**. See [`14-endpoints.md`](14-endpoints.md).
 
 ### Collectors
 

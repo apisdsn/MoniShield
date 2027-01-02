@@ -47,7 +47,8 @@ def receiver_url(request: Request):
 @router.get('/admin/collectors')
 def list_collectors(request: Request, admin=Depends(require_admin)):
     stats = request.app.state.collector_feed.status()['collectors']   # counts of the receiver since the server started
-    return dict(rows=[dict(c, stats=stats.get(c['id'])) for c in _svc(request).list()], groups=_svc(request).groups(),
+    old = request.app.state.endpoints.needs_update
+    return dict(rows=[dict({k: v for k, v in c.items() if k != 'checks_seen'}, stats=stats.get(c['id']), needs_update=old(c)) for c in _svc(request).list()], groups=_svc(request).groups(),
                 receiver=receiver_url(request), otel_version=request.app.state.cfg.collector_otel_version)
 
 
@@ -107,7 +108,7 @@ def enroll(body: Enroll, request: Request, response: Response):
     _check_csrf(request)
     info, key = _svc(request).enroll(body.token[:100], client_ip(request), request.headers.get('user-agent'))
     _secret(response)
-    config = _svc(request).config(info, receiver_url(request))
+    config = _svc(request).config(info, receiver_url(request), downloaded=True)
     out = dict(collector=dict(id=info['id'], name=info['name'], platform=info['platform']), key=key, config=config)
     if request.query_params.get('format') != 'install': return out
     # the install script reads this without a JSON parser: the configuration as text, the rest in headers
@@ -117,4 +118,4 @@ def enroll(body: Enroll, request: Request, response: Response):
 @router.get('/collector/config')
 def current_config(request: Request, collector=Depends(require_collector)):
     """For a collector that is already running: the configuration after the admin changed its inputs (the key stays as it is)."""
-    return PlainTextResponse(_svc(request).config(collector, receiver_url(request)), headers={'Cache-Control': 'no-store'})
+    return PlainTextResponse(_svc(request).config(collector, receiver_url(request), downloaded=True), headers={'Cache-Control': 'no-store'})

@@ -295,6 +295,7 @@
           {#if r.enrolled_at && r.status !== 'revoked' && r.platform !== 'kubernetes'}
             <h3>{$t('cl.p.upgrade')}</h3>
             <p class="muted small">{$t(`cl.p.upgrade_hint.${r.platform}`)}</p>
+            {#if r.needs_update}<p class="small">{$t('cl.p.checks_note')}</p>{/if}
             {#each upgradeSteps(r.platform, base) as s}<CopyBlock label={$t('cl.a.upgrade')} lines={s.lines} />{/each}
           {/if}
           <div class="acts">
